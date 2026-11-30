@@ -818,16 +818,17 @@ def create_instrument(data: InstrumentIn, request: Request, db: Session = Depend
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Ein Wertpapier mit dieser ISIN gibt es schon.") from None
-    if instrument.price_source != "manual" and instrument.price_symbol and request.app.state.settings.scheduler:
+    if instrument.price_source != "manual" and (instrument.price_symbol or instrument.isin) and request.app.state.settings.scheduler:
         sync_instrument_in_background(request.app.state.sessionmaker, instrument.id)
     return instrument_out(db, instrument)
 
 
 @router.put("/instruments/{instrument_id}", response_model=InstrumentOut)
-def update_instrument(instrument_id: int, data: InstrumentIn, db: Session = Depends(get_db)) -> InstrumentOut:
+def update_instrument(instrument_id: int, data: InstrumentIn, request: Request, db: Session = Depends(get_db)) -> InstrumentOut:
     instrument = db.get(Instrument, instrument_id)
     if instrument is None:
         raise HTTPException(404, "Wertpapier nicht gefunden")
+    before = (instrument.price_source, instrument.price_symbol, instrument.isin)
     for k, v in data.model_dump().items():
         setattr(instrument, k, v)
     try:
@@ -835,6 +836,10 @@ def update_instrument(instrument_id: int, data: InstrumentIn, db: Session = Depe
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Ein Wertpapier mit dieser ISIN gibt es schon.") from None
+    # source, symbol or ISIN changed: load prices right away instead of waiting for the nightly sync
+    changed = before != (instrument.price_source, instrument.price_symbol, instrument.isin)
+    if changed and instrument.price_source != "manual" and (instrument.price_symbol or instrument.isin) and request.app.state.settings.scheduler:
+        sync_instrument_in_background(request.app.state.sessionmaker, instrument.id)
     return instrument_out(db, instrument)
 
 

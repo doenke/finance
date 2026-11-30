@@ -227,3 +227,27 @@ def test_fallback_to_onvista_and_switch(client, monkeypatch):
     inst = next(i for i in client.get("/api/instruments").json() if i["id"] == xeon["id"])
     assert (inst["price_source"], inst["price_symbol"]) == ("onvista", "FUND:16353294")
     assert client.get("/api/prices/search", params={"q": "LU0290358497"}).json()[0]["symbol"] == "FUND:16353294"
+
+
+def test_onvista_symbol_looked_up_by_isin(client, monkeypatch):
+    """Created by hand with name and ISIN only: the first sync finds the onvista symbol itself."""
+    fake = FakeSource()
+    fake.name = "onvista"
+    fake.find_by_isin = lambda isin: "FUND:85665479" if isin == "IE00BTJRMP35" else None
+    monkeypatch.setitem(prices_pkg.SOURCES, "onvista", fake)
+    login(client)
+    etf = client.post("/api/instruments", json={"kind": "etf", "name": "XTR.(IE)-MSCI EMERGING MARKETS", "isin": "IE00BTJRMP35", "price_source": "onvista", "price_symbol": ""}, headers=ORIGIN).json()
+    assert client.post(f"/api/prices/instruments/{etf['id']}", headers=ORIGIN).json() == {"updated": 2}
+    assert fake.requested[0][0] == "FUND:85665479"
+    inst = next(i for i in client.get("/api/instruments").json() if i["id"] == etf["id"])
+    assert inst["price_symbol"] == "FUND:85665479"
+    # unknown ISIN: a clear message instead of silently nothing
+    other = client.post("/api/instruments", json={"kind": "etf", "name": "Unbekannt", "isin": "XX0000000000", "price_source": "onvista", "price_symbol": ""}, headers=ORIGIN).json()
+    res = client.post(f"/api/prices/instruments/{other['id']}", headers=ORIGIN)
+    assert res.status_code == 502 and "Suche" in res.json()["detail"]
+    # the nightly sync includes instruments with only an ISIN
+    from finanzen.services.sync import sync_all
+
+    with client.app.state.sessionmaker() as db:
+        status = sync_all(db)
+    assert status["total"] == 2 and [e["instrument"] for e in status["errors"] if e["instrument"] != "EZB-Wechselkurse"] == ["Unbekannt"]

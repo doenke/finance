@@ -98,7 +98,7 @@ Priorität: **M** = Muss (MVP), **S** = Soll (Phase 2), **K** = Kann (später).
 | ID | Anforderung | Prio |
 | --- | --- | --- |
 | F-WP-01 | Wertpapierstamm mit ISIN, WKN, Name, Typ (Aktie, ETF, Fonds, Anleihe, Zertifikat), Währung, Kursquelle. | M |
-| F-WP-02 | Täglicher automatischer Kursabruf (Schlusskurs) für alle gehaltenen Wertpapiere. Erste Kursquelle ist **Yahoo Finance**. Kursquellen sind als Adapter umgesetzt, damit später weitere Anbieter hinzukommen. | M |
+| F-WP-02 | Täglicher automatischer Kursabruf (Schlusskurs) für alle gehaltenen Wertpapiere. Erste Kursquelle ist **Yahoo Finance**. Kursquellen sind als Adapter umgesetzt, damit später weitere Anbieter hinzukommen. Fehlt bei onvista die Kennung (Wertpapier nur mit Name und ISIN angelegt), sucht der erste Abruf sie über die ISIN; nach dem Anlegen oder Ändern von Quelle/Kennung/ISIN werden die Kurse sofort geladen. | M |
 | F-WP-02a | Zuordnung ISIN → Symbol der Kursquelle (z. B. Yahoo-Ticker `EUNL.DE`): Vorschlag per Suche, manuell korrigierbar, je Wertpapier gespeichert. | M |
 | F-WP-02b | **Mehrere Kursquellen verwalten:** Anbieter in den Einstellungen anlegen (ggf. mit API-Key), je Wertpapier eine bevorzugte Quelle plus Ausweichreihenfolge; schlägt eine Quelle fehl, wird die nächste versucht. Herkunft jedes Kurses wird gespeichert. | S |
 | F-WP-02c | Fehlende oder veraltete Kurse (älter als X Handelstage) werden in der Oberfläche markiert. | M |

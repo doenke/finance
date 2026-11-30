@@ -98,7 +98,8 @@ def freshness(db: Session, today: date | None = None) -> dict:
             else:
                 age = _weekdays_between(last, today) if last else 10**6
                 status = _grade(age, 3, 10)
-            items.append({"area": "prices", "name": inst.name, "status": status, "last": last, "message": f"Kurs vom {_de(last)}", "url": f"/wertpapiere/{inst.id}"})
+            message = f"Kurs vom {_de(last)}" if last else "noch kein Kurs abgerufen (nur Kaufkurs bekannt)"
+            items.append({"area": "prices", "name": inst.name, "status": status, "last": last, "message": message, "url": f"/wertpapiere/{inst.id}"})
 
     # settlement accounts of depots/crypto only change with trades: they follow the depot rhythm
     settlement_ids = {a.settlement_account_id for a in accounts if a.settlement_account_id}

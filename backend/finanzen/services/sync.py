@@ -75,8 +75,16 @@ def _start_date(db: Session, instrument: Instrument, full: bool) -> date:
 
 def sync_instrument(db: Session, instrument: Instrument, full: bool = False) -> int:
     source = SOURCES.get(instrument.price_source)
-    if source is None or not instrument.price_symbol:
+    if source is None:
         return 0
+    if not instrument.price_symbol:
+        # e.g. created by hand with only name and ISIN: look the symbol up once (onvista by ISIN)
+        if instrument.price_source != "onvista" or not instrument.isin:
+            return 0
+        symbol = SOURCES["onvista"].find_by_isin(instrument.isin)
+        if not symbol:
+            raise PriceSourceError("onvista kennt diese ISIN nicht – bitte das Wertpapier über die Suche verknüpfen.")
+        instrument.price_symbol = symbol
     start = _start_date(db, instrument, full)
     source_name = source.name
     try:
@@ -140,7 +148,9 @@ def sync_all(db: Session) -> dict:
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         errors.append({"instrument": "EZB-Wechselkurse", "message": str(exc)[:200]})
-    instruments = db.scalars(select(Instrument).where(Instrument.price_source != "manual", Instrument.price_symbol.is_not(None))).all()
+    linked = Instrument.price_symbol.is_not(None) & (Instrument.price_symbol != "")
+    by_isin = (Instrument.price_source == "onvista") & Instrument.isin.is_not(None)  # symbol is looked up on the first sync
+    instruments = db.scalars(select(Instrument).where(Instrument.price_source != "manual", linked | by_isin)).all()
     for instrument in instruments:
         try:
             if sync_instrument(db, instrument):
