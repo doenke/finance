@@ -9,7 +9,8 @@ export default defineConfig({
     sveltekit({
       // Single-page app: the backend serves index.html for every app route.
       adapter: adapter({ pages: 'build', assets: 'build', fallback: 'index.html', strict: false }),
-      version: { name: process.env.APP_VERSION ?? 'dev' }
+      // check for a new deployment every 5 minutes (and whenever the app comes back to the foreground)
+      version: { name: process.env.APP_VERSION ?? 'dev', pollInterval: 5 * 60 * 1000 }
     })
   ],
   server: {

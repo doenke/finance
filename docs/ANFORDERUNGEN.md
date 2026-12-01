@@ -217,7 +217,7 @@ Geplant sind später:
 
 | ID | Anforderung |
 | --- | --- |
-| N-UI-01 | Voll nutzbar auf dem Smartphone (ab 360 px Breite) und am Desktop; PWA mit Manifest und Service Worker (Netz zuerst, API nie cachen). |
+| N-UI-01 | Voll nutzbar auf dem Smartphone (ab 360 px Breite) und am Desktop; PWA mit Manifest und Service Worker (Netz zuerst, API nie cachen). Neue Versionen erkennt die offene App selbst (alle 5 Minuten und beim Zurückkehren in den Vordergrund): Hinweis „Neu laden“, der nächste Seitenwechsel lädt die App komplett neu. |
 | N-UI-02 | Hell-/Dunkelmodus nach Systemeinstellung, manuell umschaltbar. |
 | N-UI-03 | Deutsche Zahlen- und Datumsformate (1.234,56 €, 22.11.2026). |
 | N-UI-04 | Dashboard lädt bei 10 Jahren Historie und ca. 100 Positionen in unter 2 Sekunden (Wertzeitreihen werden vorberechnet und bei Änderungen neu berechnet). |

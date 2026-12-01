@@ -1,6 +1,7 @@
 <script lang="ts">
   import '../app.css';
-  import { page } from '$app/state';
+  import { beforeNavigate } from '$app/navigation';
+  import { page, updated } from '$app/state';
   import { onMount } from 'svelte';
   import Avatar from '#lib/Avatar.svelte';
   import Icon from '#lib/Icon.svelte';
@@ -33,6 +34,12 @@
   onMount(() => {
     initPrivacy();
     loadSession();
+  });
+
+  // An open app (above all the installed one on the phone) keeps its old code until it is reloaded.
+  // Once a new version is deployed, the next click on a link loads the page fully from the server.
+  beforeNavigate(({ willUnload, to }) => {
+    if (updated.current && !willUnload && to?.url) location.href = to.url.href;
   });
 </script>
 
@@ -70,6 +77,12 @@
       </a>
     </nav>
     <main>
+      {#if updated.current}
+        <div class="update" role="status">
+          <span>Es gibt eine neue Version.</span>
+          <button class="btn" onclick={() => location.reload()}>Neu laden</button>
+        </div>
+      {/if}
       {@render children()}
     </main>
   </div>
@@ -78,6 +91,18 @@
 <style>
   .mobile-only {
     display: none !important;
+  }
+  .update {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--accent-soft);
   }
   .user .grow {
     flex: 1;

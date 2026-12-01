@@ -392,6 +392,10 @@ Im Browsermenü „Zum Startbildschirm hinzufügen“ bzw. „App installieren�
 wählen. Unter **Einstellungen** schaltest du zwischen hell, dunkel und
 „wie das System“ um.
 
+Die installierte App bleibt aktuell: Nach einem Update siehst du oben „Es gibt
+eine neue Version“, und spätestens beim nächsten Seitenwechsel lädt sie neu – du
+musst sie dafür nicht schließen.
+
 **Privatmodus:** Das Auge oben auf der Übersicht (am Rechner in der
 Seitenleiste) macht alle Beträge unkenntlich – praktisch, wenn du jemandem
 etwas auf dem Handy zeigst. Prozente bleiben sichtbar. Die Einstellung gilt
