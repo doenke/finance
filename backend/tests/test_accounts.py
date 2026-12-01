@@ -105,7 +105,8 @@ def test_valuation_loan_and_deposit(client):
     without = client.get(f"/api/accounts/{loan['id']}/schedule", params={"planned": False}).json()
     assert without["end_date"] > sched["end_date"]
     # Bank statement re-anchors the schedule
-    create(client, f"/api/accounts/{loan['id']}/balances", {"date": (date.today() - timedelta(days=1)).isoformat(), "amount": "-150000"})
+    # a statement from today (yesterday would miss a rate due today, e.g. on the 1st)
+    create(client, f"/api/accounts/{loan['id']}/balances", {"date": date.today().isoformat(), "amount": "-150000"})
     assert D(client.get(f"/api/accounts/{loan['id']}").json()["value"]) == D("-150000")
 
     fd = create(client, "/api/accounts", {"name": "Festgeld", "kind": "festgeld", "details": {"amount": "10000", "rate": "3", "start": "2024-01-01", "end": "2025-01-01"}})

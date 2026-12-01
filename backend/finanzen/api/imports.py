@@ -65,7 +65,11 @@ def _bookings(db: Session, data: BookingImportIn) -> dict[str, Any]:
     if not rows:
         raise HTTPException(422, "Die Datei ist leer.")
     header = rows[header_index(rows)]
-    mapping = data.mapping or guess_mapping(header)
+    guessed = guess_mapping(header)
+    mapping = dict(data.mapping) if data.mapping else guessed
+    for key in ("tax", "fee"):  # templates saved before these columns existed
+        if key not in mapping:
+            mapping[key] = guessed.get(key)
     if mapping.get("booking_date") is None or mapping.get("amount") is None:
         return {"header": header, "mapping": mapping, "rows": [], "summary": {"new": 0, "duplicate": 0, "error": 0}}
     _, parsed = parse_bookings(data.text, mapping, data.account_id, data.date_format)
@@ -73,10 +77,11 @@ def _bookings(db: Session, data: BookingImportIn) -> dict[str, Any]:
     out = []
     summary = {"new": 0, "duplicate": 0, "error": 0}
     for p in parsed:
-        amount = -p.amount if (data.invert and p.amount is not None) else p.amount
+        # withheld taxes/fees are always debits, whatever the sign convention of the file
+        amount = -p.amount if (data.invert and p.amount is not None and not p.withheld) else p.amount
         status = "error" if p.error else "duplicate" if p.external_id in existing else "new"
         summary[status] += 1
-        out.append({"line": p.line, "status": status, "error": p.error, "booking_date": p.booking_date, "value_date": p.value_date, "amount": amount, "counterparty": p.counterparty, "purpose": p.purpose, "external_id": p.external_id, "raw": p.raw})
+        out.append({"line": p.line, "status": status, "error": p.error, "booking_date": p.booking_date, "value_date": p.value_date, "amount": amount, "counterparty": p.counterparty, "purpose": p.purpose, "external_id": p.external_id, "raw": p.raw, "withheld": p.withheld})
     return {"header": header, "mapping": mapping, "rows": out, "summary": summary}
 
 
@@ -98,14 +103,23 @@ def bookings_commit(data: BookingImportIn, db: Session = Depends(get_db), user: 
     batch = ImportBatch(kind="bookings", account_id=data.account_id, filename=data.filename[:255], count=len(new), created_by=user.id)
     db.add(batch)
     db.flush()
+    kinds_by_id: dict[str, str] = {}
+    for r in result["rows"]:
+        if not r["withheld"] and r["amount"] is not None:
+            kinds_by_id[r["external_id"]] = guess_kind(r["counterparty"], r["purpose"], r["amount"])
     for r in new:
+        if r["withheld"]:
+            # tax on interest lowers the interest (the return), otherwise it is just a debit
+            kind = "interest" if kinds_by_id.get(r["external_id"].rsplit(":", 1)[0]) == "interest" else "other"
+        else:
+            kind = kinds_by_id.get(r["external_id"]) or guess_kind(r["counterparty"], r["purpose"], r["amount"])
         db.add(
             Transaction(
                 account_id=data.account_id,
                 booking_date=r["booking_date"],
                 value_date=r["value_date"],
                 amount=r["amount"],
-                kind=guess_kind(r["counterparty"], r["purpose"], r["amount"]),
+                kind=kind,
                 counterparty=r["counterparty"],
                 purpose=r["purpose"],
                 external_id=r["external_id"],

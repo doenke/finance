@@ -42,7 +42,9 @@
     { key: 'amount', label: 'Betrag', required: true },
     { key: 'counterparty', label: 'Empfänger / Auftraggeber' },
     { key: 'purpose', label: 'Verwendungszweck' },
-    { key: 'value_date', label: 'Valuta' }
+    { key: 'value_date', label: 'Valuta' },
+    { key: 'tax', label: 'Einbehaltene Steuer' },
+    { key: 'fee', label: 'Einbehaltene Gebühr' }
   ];
 
   async function load() {

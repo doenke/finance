@@ -83,7 +83,7 @@ Priorität: **M** = Muss (MVP), **S** = Soll (Phase 2), **K** = Kann (später).
 
 | ID | Anforderung | Prio |
 | --- | --- | --- |
-| F-IM-01 | CSV-Import für Kontoumsätze mit Spaltenzuordnung; Zuordnungen als Profil speichern (je Bank). | M |
+| F-IM-01 | CSV-Import für Kontoumsätze mit Spaltenzuordnung; Zuordnungen als Profil speichern (je Bank). Optionale Spalten „einbehaltene Steuer/Gebühr“ (nur exakte Spaltennamen wie `tax`, `fee`, `Steuer`, `Gebühr`; ältere Vorlagen bekommen sie automatisch): je Wert eine eigene Belastung („Steuer: …“, `external_id` der Buchung + `:tax`/`:fee`), bei Zinsen mit Art `interest` (Rendite nach Steuern). | M |
 | F-IM-02 | Import von Depot- und Kontotransaktionen für **Trade Republic** (CSV-Export bzw. PDF-Abrechnungen: Kauf, Verkauf, Sparplan, Saveback/Roundup, Dividende, Zinsen, Steuern, Gebühren). Das Verrechnungskonto wird als Konto mitgeführt. | M |
 | F-IM-02a | **Advanzia-Kreditkarte:** Import der Monatsabrechnung (PDF bzw. CSV, falls im Kundenportal verfügbar) mit Umsätzen und Saldo; alternativ manuelle Saldo-Erfassung. Der offene Saldo fließt als Verbindlichkeit ins Nettovermögen. | M |
 | F-IM-02b | **BSDEX (Börse Stuttgart Digital Exchange):** Import der Transaktionshistorie (CSV-Export) mit Kauf, Verkauf, EUR-Ein- und -Auszahlung, Krypto-Ein- und -Auslieferung und Gebühren. Der Bitcoin-Bestand wird als Krypto-Depot geführt, das EUR-Guthaben bei BSDEX als Verrechnungskonto. Bestand nach Import mit dem tatsächlichen Bestand abgleichbar (Korrekturbuchung bei Abweichung). | M |

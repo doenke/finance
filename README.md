@@ -300,7 +300,11 @@ Unter **Konten → Import** liest Finanzen den CSV-Export deiner Bank
 Performance** und die Transaktionsliste von **BSDEX**. Bei BSDEX landen
 ausgeführte Käufe und Verkäufe im Krypto-Depot, Einzahlungen und der
 Euro-Anteil jeder Order auf dessen Verrechnungskonto – so stimmen Bitcoin-Bestand,
-Einstand inklusive Gebühren und das Euro-Guthaben bei der Börse. Du siehst vorher, was neu ist, was schon da ist und was nicht
+Einstand inklusive Gebühren und das Euro-Guthaben bei der Börse. Zieht die Bank
+Steuern oder Gebühren direkt ab und weist sie in einer eigenen Spalte aus (wie
+**Trade Republic** bei den Zinsen), wird daraus eine eigene Buchung – so stimmt der
+Saldo, und die Zinsen zählen in der Rendite nach Steuern. Hast du die Datei schon
+früher importiert, importier sie einfach noch mal: dann kommen nur die Steuern dazu. Du siehst vorher, was neu ist, was schon da ist und was nicht
 passt. Spaltenzuordnungen speicherst du als Vorlage, doppelte Buchungen
 werden übersprungen, und jeder Import lässt sich mit einem Klick komplett
 rückgängig machen. Beim Portfolio-Performance-Import werden fehlende

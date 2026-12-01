@@ -152,3 +152,35 @@ def test_export_backup_restore_roundtrip(client, tmp_path):
 def test_backup_requires_admin(client):
     login(client, "Ben", admin=False)
     assert client.get("/api/admin/backups").status_code == 403
+
+
+TRADE_REPUBLIC = '''"datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"
+"2026-08-26T02:00:28Z","2026-08-26","DEFAULT","CASH","TRANSFER_INBOUND","","Max Muster","","","","1000.000000","","","EUR","","","","Incoming transfer from Max Muster (DE00)","t1","Max Muster","DE00","",""
+"2026-10-01T04:57:12Z","2026-10-01","DEFAULT","CASH","INTEREST_PAYMENT","","","","","","10.000000","","-2.64","EUR","","","","Interest payment for payout collection a1","t2","","","",""
+"2026-11-01T14:31:55Z","2026-11-01","DEFAULT","CASH","INTEREST_PAYMENT","","","","","","0.020000","","","EUR","","","","Interest payment for payout collection a2","t3","","","",""
+'''
+
+
+def test_withheld_tax_becomes_own_booking(client):
+    """Trade Republic books interest gross in 'amount' and the withheld tax in 'tax': both are imported."""
+    login(client)
+    cash = client.post("/api/accounts", json={"name": "TR Cash", "kind": "verrechnung"}, headers=ORIGIN).json()
+    body = {"account_id": cash["id"], "text": TRADE_REPUBLIC, "filename": "tr.csv"}
+    # imported earlier with a template that did not know the tax column: the bookings are already there
+    old = client.post("/api/import/bookings/preview", json=body, headers=ORIGIN).json()["mapping"]
+    old = {k: v for k, v in old.items() if k not in ("tax", "fee")}
+    assert guess_mapping(["amount", "Steuer-ID"]).get("tax") is None  # no substring guesses for tax/fee
+    client.post("/api/import/bookings/commit", json={**body, "mapping": {**old, "tax": None, "fee": None}}, headers=ORIGIN)
+    assert D(client.get(f"/api/accounts/{cash['id']}").json()["value"]) == D("1010.02")
+    # importing again with the saved template only adds the tax
+    pre = client.post("/api/import/bookings/preview", json={**body, "mapping": old}, headers=ORIGIN).json()
+    assert pre["summary"] == {"new": 1, "duplicate": 3, "error": 0}
+    tax = next(r for r in pre["rows"] if r["status"] == "new")
+    assert D(tax["amount"]) == D("-2.64") and tax["purpose"].startswith("Steuer: Interest payment")
+    client.post("/api/import/bookings/commit", json={**body, "mapping": old, "invert": False}, headers=ORIGIN)
+    assert D(client.get(f"/api/accounts/{cash['id']}").json()["value"]) == D("1007.38")
+    with client.app.state.sessionmaker() as db:
+        from finanzen.models import Transaction
+
+        kinds = {t.purpose[:10]: t.kind for t in db.query(Transaction).filter_by(account_id=cash["id"]).all()}
+    assert kinds["Steuer: In"] == "interest"  # lowers the interest income, not a withdrawal

@@ -74,7 +74,11 @@ GUESS = {
     "amount": ["betrag", "umsatz", "amount", "betrag (€)", "betrag (eur)", "betrag in eur"],
     "counterparty": ["beguenstigter/zahlungspflichtiger", "begünstigter/zahlungspflichtiger", "empfänger", "zahlungsempfänger*in", "name zahlungsbeteiligter", "auftraggeber / begünstigter", "gegenpartei", "name", "payee", "beschreibung"],
     "purpose": ["verwendungszweck", "buchungstext", "purpose", "zweck", "description", "umsatzbeschreibung"],
+    # withheld separately from the amount (Trade Republic: interest gross in "amount", tax in "tax")
+    "tax": ["tax", "steuer", "steuern", "kapitalertragsteuer"],
+    "fee": ["fee", "gebühr", "gebühren", "entgelt"],
 }
+EXACT_ONLY = {"tax", "fee"}  # no substring guesses: "Steuer-ID" or "Entgeltinfo" must not become an amount
 
 
 def guess_mapping(header: list[str]) -> dict[str, int | None]:
@@ -82,7 +86,7 @@ def guess_mapping(header: list[str]) -> dict[str, int | None]:
     mapping: dict[str, int | None] = {}
     for key, names in GUESS.items():
         idx = next((lower.index(n) for n in names if n in lower), None)
-        if idx is None:
+        if idx is None and key not in EXACT_ONLY:
             idx = next((i for i, h in enumerate(lower) for n in names if n in h and i not in mapping.values()), None)
         mapping[key] = idx
     return mapping
@@ -99,6 +103,7 @@ class ParsedBooking:
     error: str = ""
     external_id: str = ""
     raw: dict = field(default_factory=dict)
+    withheld: str = ""  # "tax" or "fee": split off from the booking in the line above (amount already signed)
 
 
 def booking_id(account_id: int, b: "ParsedBooking", occurrence: int) -> str:
@@ -137,6 +142,16 @@ def parse_bookings(text: str, mapping: dict[str, int | None], account_id: int, d
         except ImportError_ as exc:
             b.error = str(exc)
         result.append(b)
+        if b.error:
+            continue
+        # Taxes and fees withheld from this booking: an own booking each, so the balance adds up
+        for kind, label in (("tax", "Steuer"), ("fee", "Gebühr")):
+            try:
+                value = parse_decimal(col(row, kind)) if col(row, kind) else Decimal(0)
+            except ImportError_:
+                value = Decimal(0)
+            if value:
+                result.append(ParsedBooking(line=n, booking_date=b.booking_date, value_date=b.value_date, amount=-abs(value), counterparty=b.counterparty, purpose=f"{label}: {b.purpose}"[:2000], external_id=f"{b.external_id}:{kind}", raw=b.raw, withheld=kind))
     return header, result
 
 
