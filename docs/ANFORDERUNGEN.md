@@ -165,6 +165,20 @@ typabhängige Zusatzfelder.
 | F-NO-02 | Ereignisse: Bankabruf fehlgeschlagen; TAN-/SCA-Freigabe nötig; Festgeld/Zinsbindung läuft in X Tagen aus; Wertveränderung über Schwelle (Tag/Woche, in % oder EUR); Erinnerung an fällige manuelle Bewertung (z. B. STAK-Kurs, Standmitteilung, Immobilienwert jährlich). | S |
 | F-NO-03 | **Monatsbericht** per E-Mail: Nettovermögen, Veränderung, Rendite im Monat und YTD, größte Bewegungen. | S |
 
+### 4.8a Steuern (Kapitalerträge)
+
+Alles ist eine Schätzung nach der Logik der Banken, keine Steuerberatung.
+
+| ID | Anforderung | Prio |
+| --- | --- | --- |
+| F-ST-01 | **Freistellungsaufträge** je Steuerpflichtigem und Bank erfassen: Ehepartner gemeinsam (2.000 €), alle anderen Personen einzeln (1.000 €; bis 2022: 801 €). Summe höchstens der Sparer-Pauschbetrag; ein Auftrag gilt weiter, bis er geändert wird. | S |
+| F-ST-02 | **Kapitalerträge je Jahr, Bank und Steuerpflichtigem:** Zinsen, Dividenden/Ausschüttungen, Gewinne/Verluste aus Verkäufen (FIFO), Vorabpauschale; Verlusttöpfe (Aktien nur gegen Aktien, sonstige gegen alles, Vortrag ins Folgejahr); genutzter Auftrag, steuerpflichtiger Rest, geschätzte und einbehaltene Steuer (Abgeltungsteuer, Soli, Kirchensteuer 8/9 %). | S |
+| F-ST-03 | **Prognose bis Jahresende** je Bank (Zinsen aus Zinssatz oder letzten 12 Monaten, Dividenden wie im Vorjahr, Festgeld bei Fälligkeit, Vorabpauschale im Januar) und **Vorschlag zur Verteilung** des Pauschbetrags; auch für das Folgejahr. | S |
+| F-ST-04 | **Vorabpauschale** je Fonds und Jahr (Basiszins je Jahr hinterlegt und überschreibbar, Teilfreistellung je Fondsart, anteilig für Käufe im Jahr); Schätzung für den nächsten Januar; mindert spätere Veräußerungsgewinne. | S |
+| F-ST-05 | **Steuererklärung:** ungenutzter Pauschbetrag und geschätzte Erstattung über die Anlage KAP, Hinweis auf die Verlustbescheinigung (bis 15.12.), Erträge ohne deutschen Steuerabzug (z. B. STAK) mit anrechenbarer Quellensteuer (bis 15 %), private Veräußerungsgewinne nach § 23 EStG; CSV-Export je Bank. | K |
+| F-ST-06 | **Gewinne steuerfrei mitnehmen:** je Bank, wie viel Gewinn im laufenden Jahr noch steuerfrei realisierbar ist und wie viele Stück je Position (FIFO) dafür reichen. | K |
+| F-ST-07 | Benachrichtigungen: Auftrag zu X % ausgeschöpft bzw. reicht voraussichtlich nicht; im Dezember eine Erinnerung (Aufträge prüfen, Vorabpauschale, Gewinne mitnehmen, Verlustbescheinigung). | K |
+
 ### 4.9 Export und Backup
 
 | ID | Anforderung | Prio |
@@ -268,7 +282,7 @@ die App ist auch ohne FinTS schon nützlich.
 | Banken | Sparkasse, DKB, OLB per FinTS; Trade Republic, BSDEX und Advanzia per Import |
 | Kursquelle | Start mit Yahoo Finance, Architektur für mehrere Anbieter |
 | STAK | Fester Wert je Periode, Dividenden als Transaktion |
-| Steuern | Werden als Transaktion erfasst; keine Auswertung von Verlusttöpfen, Freistellungsaufträgen oder Vorabpauschale |
+| Steuern | F-ST-01 bis -07 umgesetzt, Seite `/steuern` (eigener Menüpunkt). Steuerpflichtige: die beiden Personen mit Login gelten als verheiratet (gemeinsamer Auftrag über 2.000 €, in den Einstellungen änderbar), alle anderen Personen einzeln; ein Konto gehört zu dem Steuerpflichtigen seines größten Eigentümers. Kirchensteuer je Person (0/8/9 %, Standard 0; NRW 9 %), Satz Abgeltungsteuer 1/(4+k) plus Soli und KiSt, bei Ehepaaren Mittel beider Sätze. Bank = `institution` des Kontos, ein Verrechnungskonto ohne Bank erbt die des Depots. Kapitalerträge nur von Giro, Tagesgeld, Verrechnung, Festgeld, Depot, STAK; STAK standardmäßig ohne deutschen Steuerabzug (`details.tax_withholding`), Krypto/Edelmetall als § 23. Einbehaltene Steuer: Buchungen der Art `tax`, Belastungen der Art `interest` (Steuer auf Zinsen aus dem CSV-Import) und Buchungen mit „Kapitalertragsteuer“, „KapESt“, „Abgeltungsteuer“, „Zinsabschlag“ (`txkind.py`, Migration 0015 stuft vorhandene um); im Depot `taxes` an Verkauf/Dividende/Zinsen sowie Buchungen Steuer, Vorabpauschale (= gezahlte Steuer darauf), Steuererstattung. Die Vorabpauschale selbst wird immer aus den Kursen berechnet (Basiszins 2018–2026 aus den BMF-Schreiben, 2026: 3,20 %), Fondsart in `instruments.details.fund_type`, sonst aus dem Namen geschätzt; Käufe vor 2018 ohne Altbestandsregel. Festgeldzinsen bei Fälligkeit, wenn keine Zinsbuchung da ist. Optionaler Zinssatz an Giro/Tagesgeld/Verrechnung (`details.rate`) für die Prognose. Erstattung = min(ungenutzter Pauschbetrag, steuerpflichtiger Rest bei den Banken) × Steuersatz. MCP: `get_tax_overview`, `set_exemption_orders` |
 | Dividenden/Kosten | Werden als Transaktion erfasst; keine eigene Auswertungsansicht im MVP |
 | Name | `finanzen`, Subdomain `finanzen.kanonenwiese.de`, Port 43651 |
 | Backup | Tägliche JSON-Sicherung aller Tabellen durch die App selbst (statt `pg_dump`, dessen Version im Image nicht zur Datenbank passen würde); Wiederherstellung per `python -m finanzen restore` |

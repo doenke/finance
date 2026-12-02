@@ -34,6 +34,9 @@ besser läuft als der MSCI World.
   eigenem Import.
 - **Kurse von selbst** – täglich über onvista oder Yahoo Finance, per ISIN,
   mit automatischer Ausweichquelle.
+- **Steuern im Griff** – Freistellungsaufträge richtig verteilen, sehen, was
+  bis Jahresende noch steuerfrei geht, die Vorabpauschale vorab kennen und die
+  Zahlen für die Anlage KAP parat haben.
 - **Für den ganzen Haushalt** – jede Person meldet sich selbst an, Konten
   gehören einer Person oder euch gemeinsam.
 - **Für sich bleiben** – läuft auf eurem eigenen Server, keine Cloud, kein
@@ -393,7 +396,44 @@ Ausgaben und ein Konto beschränken. Auf derselben Seite verwaltest du alle
 Regeln und die Kategorien selbst (Ausgaben, Einnahmen, Sparen & Anlegen,
 Umbuchungen).
 
-### 8. Zum Startbildschirm hinzufügen
+### 8. Steuern im Griff
+
+Unter **Steuern** siehst du für jedes Jahr, was eure Kapitalerträge steuerlich
+bedeuten – gerechnet wie die Banken, aber für alle Banken zusammen.
+
+- **Freistellungsaufträge:** Trag ein, wie ihr den Sparer-Pauschbetrag auf
+  die Banken verteilt habt (verheiratet: 2.000 € gemeinsam, sonst 1.000 € je
+  Person). Ein Auftrag gilt weiter, bis du ihn änderst. Ein Balken zeigt je
+  Bank, was schon genutzt ist und was bis Jahresende noch dazukommt – aus
+  dem Zinssatz am Konto (optional unter „Bearbeiten“) oder den Zinsen der
+  letzten zwölf Monate, den Dividenden des Vorjahres, Festgeld bei Fälligkeit
+  und der Vorabpauschale im Januar. Reicht ein Auftrag nicht, während woanders
+  etwas übrig bleibt, sagt Finanzen Bescheid und schlägt eine bessere
+  Aufteilung vor – auch fürs nächste Jahr. „Vorschlag übernehmen“ füllt das
+  Formular, du musst die Aufträge dann noch bei den Banken ändern.
+- **Kapitalerträge:** je Bank Zinsen, Dividenden, Gewinne und Verluste (Aktien
+  getrennt), Vorabpauschale, Verlusttopf, steuerpflichtiger Rest, geschätzte
+  und tatsächlich einbehaltene Steuer. Fonds mit Teilfreistellung; die Fondsart
+  schätzt Finanzen aus dem Namen, du kannst sie unten auf der Seite festlegen.
+- **Für die Steuererklärung:** wie viel Pauschbetrag ungenutzt blieb und was
+  ihr über die Anlage KAP ungefähr zurückbekommt, Hinweis auf die
+  Verlustbescheinigung (bis 15. Dezember), Erträge ohne deutschen
+  Steuerabzug wie die STAK-Dividenden mit anrechenbarer Quellensteuer und
+  private Veräußerungsgewinne aus Krypto und Gold. Alles auch als CSV.
+- **Gewinne steuerfrei mitnehmen:** Bleibt vom Freistellungsauftrag etwas
+  übrig, zeigt Finanzen, wie viele Anteile du bis Jahresende verkaufen (und
+  direkt wieder kaufen) kannst, ohne Steuern zu zahlen.
+- **Vorabpauschale:** je Fonds, was Anfang Januar fällig wird, damit genug auf
+  dem Verrechnungskonto liegt.
+
+Unter **Einstellungen** auf der Seite legst du fest, wer gemeinsam veranlagt
+ist, wer Kirchensteuer zahlt (in NRW 9 %) und – falls das neue BMF-Schreiben
+schneller da ist als das nächste Update – den Basiszins. Bei einem Konto ohne
+deutschen Steuerabzug (die STAK ist das automatisch) stellst du das unter
+„Bearbeiten“ → Steuerabzug ein. Alles ist eine Schätzung, keine
+Steuerberatung.
+
+### 9. Zum Startbildschirm hinzufügen
 
 Im Browsermenü „Zum Startbildschirm hinzufügen“ bzw. „App installieren“
 wählen. Unter **Einstellungen** schaltest du zwischen hell, dunkel und
@@ -417,6 +457,10 @@ Gerät ein und wählst je Ereignis Push und/oder E-Mail:
   einem Prozentsatz oder Betrag)
 - Bewertung fällig: Rentenstand, Immobilienwert oder STAK-Kurs ist älter als
   13 Monate
+- Freistellungsauftrag fast ausgeschöpft oder reicht voraussichtlich nicht
+  (Standard: ab 90 % der Prognose bis Jahresende)
+- Steuern zum Jahresende: im Dezember Aufträge prüfen, Vorabpauschale,
+  steuerfrei mitnehmbare Gewinne, Verlustbescheinigung
 - **Monatsbericht** per E-Mail am 1.: Nettovermögen, Veränderung, Rendite im
   Monat und seit Jahresbeginn, größte Bewegungen
 
@@ -425,13 +469,14 @@ schaltest sie je Ereignis selbst ein. Push braucht einmalig ein Schlüsselpaar
 in der `.env` (siehe unten), E-Mail die SMTP-Werte. Auf iPhone und iPad kommt Push nur in der installierten App
 an (über „Zum Home-Bildschirm“).
 
-### 9. Mit Claude verbinden (MCP)
+### 10. Mit Claude verbinden (MCP)
 
 Finanzen hat einen eingebauten MCP-Server. Damit kann Claude (oder ein
 anderer Assistent mit MCP) deine Konten lesen und für dich Dinge eintragen –
 zum Beispiel einen Rentenvertrag aus dem PDF-Kontoauszug anlegen, deine
 Renteninformation eintragen, Stände nachtragen, Käufe buchen, die
-Wertpapier-Buchungen eines Depots prüfen oder die Altersvorsorge hochrechnen. Löschen kann der Assistent nichts.
+Wertpapier-Buchungen eines Depots prüfen, die Altersvorsorge hochrechnen oder
+die Freistellungsaufträge prüfen und eintragen. Löschen kann der Assistent nichts.
 
 1. In Claude unter **Einstellungen → Connectors → Eigenen Connector
    hinzufügen** die Adresse `https://finanzen.kanonenwiese.de/mcp`

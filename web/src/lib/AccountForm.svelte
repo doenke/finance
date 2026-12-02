@@ -17,6 +17,9 @@
     until: string;
   }
 
+  // Accounts with capital income (Steuern page); STAK has no German withholding by default.
+  const TAX_KINDS = ['giro', 'tagesgeld', 'verrechnung', 'festgeld', 'depot', 'stak'];
+
   // The form edits a snapshot of the account passed in.
   const init = untrack(() => account);
   let name = $state(init?.name ?? '');
@@ -306,6 +309,25 @@
           <label>Frei ab (optional) <input type="date" bind:value={details.free_from} /></label>
         {/if}
         {/if}
+      </div>
+    {/if}
+    {#if TAX_KINDS.includes(kind)}
+      <div class="liq">
+        {#if ['giro', 'tagesgeld', 'verrechnung'].includes(kind)}
+          <label>
+            Zinssatz p. a. (optional)
+            <DecimalInput bind:value={details.rate} suffix="%" />
+            <span class="muted small">für die Steuer-Prognose bis Jahresende</span>
+          </label>
+        {/if}
+        <label>
+          Steuerabzug
+          <select bind:value={details.tax_withholding}>
+            <option value={undefined}>automatisch ({kind === 'stak' ? 'kein deutscher Steuerabzug' : 'Bank führt Abgeltungsteuer ab'})</option>
+            <option value={true}>Bank führt Abgeltungsteuer ab – Freistellungsauftrag möglich</option>
+            <option value={false}>kein deutscher Steuerabzug – Erträge in die Steuererklärung</option>
+          </select>
+        </label>
       </div>
     {/if}
     <label>Notizen <textarea rows="3" bind:value={notes}></textarea></label>

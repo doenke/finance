@@ -14,6 +14,7 @@ from .api.accounts import router as accounts_router
 from .api.banks import router as banks_router
 from .api.notifications import router as notifications_router
 from .api.recurring import router as recurring_router
+from .api.tax import router as tax_router
 from .api.security import admin as security_admin_router
 from .api.security import router as security_router
 from .mcp.oauth import api as mcp_api_router
@@ -163,6 +164,7 @@ def create_app(settings: Settings | None = None, migrate: bool = True) -> FastAP
     app.include_router(banks_router)
     app.include_router(notifications_router)
     app.include_router(recurring_router)
+    app.include_router(tax_router)
     app.include_router(security_router)
     app.include_router(security_admin_router)
     app.include_router(oauth_router)

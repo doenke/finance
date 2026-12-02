@@ -182,6 +182,12 @@
               <label class="inline small muted">
                 wenn älter als <input type="number" min="1" max="60" bind:value={p.months} oninput={() => (dirty = true)} /> Monate
               </label>
+            {:else if ev.key === 'tax_allowance'}
+              <label class="inline small muted">
+                ab <input type="text" inputmode="decimal" bind:value={p.percent} oninput={() => (dirty = true)} aria-label="Prozent" /> % (Prognose bis Jahresende)
+              </label>
+            {:else if ev.key === 'tax_year_end'}
+              <span class="small muted">Im Dezember: Freistellungsaufträge, Vorabpauschale, steuerfrei mitnehmbare Gewinne, Verlustbescheinigung.</span>
             {:else if ev.key === 'monthly_report'}
               <span class="small muted">Am 1. jedes Monats: Nettovermögen, Veränderung, Rendite und größte Bewegungen.</span>
             {/if}

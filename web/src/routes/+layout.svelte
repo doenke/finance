@@ -19,6 +19,7 @@
     // Monthly/yearly balance and contracts are tabs (BudgetTabs).
     { href: '/bilanz', label: 'Budget', icon: 'bars', also: ['/jahresbilanz', '/vertraege', '/kategorien'] },
     { href: '/vorsorge', label: 'Vorsorge', icon: 'hourglass' },
+    { href: '/steuern', label: 'Steuern', icon: 'receipt' },
     // Household, banks, audit log and the rest are reached from the settings.
     // on the desktop the settings sit at the bottom with the profile; the phone's bottom bar shows them as an entry
     { href: '/einstellungen', label: 'Einstellungen', short: 'Optionen', icon: 'settings', also: ['/haushalt', '/banken', '/protokoll', '/kategorien'], mobileOnly: true }
@@ -172,7 +173,7 @@
   .short {
     display: none;
   }
-  /* six entries in the bottom bar: short labels on phones */
+  /* seven entries in the bottom bar: short labels on phones */
   @media (max-width: 560px) {
     .sidebar a:has(.short) .full {
       display: none;
@@ -226,6 +227,15 @@
     }
     main {
       padding: 16px 16px calc(88px + env(safe-area-inset-bottom));
+    }
+  }
+  @media (max-width: 420px) {
+    .sidebar {
+      padding-inline: 2px;
+    }
+    .sidebar a {
+      font-size: 0.68rem;
+      padding-inline: 0;
     }
   }
 </style>

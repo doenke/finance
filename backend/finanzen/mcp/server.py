@@ -34,7 +34,8 @@ INSTRUCTIONS = (
     "Beträge in Euro als Dezimalzahl mit Punkt (z. B. 1234.56), Datumsangaben als YYYY-MM-DD. "
     "Vor dem Anlegen eines Kontos mit list_accounts prüfen, ob es schon existiert. "
     "Altersvorsorge-Verträge: Konto der Art 'altersvorsorge', Wert aus der Jahresmitteilung per add_valuation, "
-    "Beiträge per add_transaction mit kind 'contribution' (nur der Sparanteil, keine Kosten für Berufsunfähigkeit)."
+    "Beiträge per add_transaction mit kind 'contribution' (nur der Sparanteil, keine Kosten für Berufsunfähigkeit). "
+    "Steuern: get_tax_overview zeigt Freistellungsaufträge, Kapitalerträge je Bank und Hinweise (Schätzung, keine Steuerberatung)."
 )
 
 
@@ -431,6 +432,39 @@ def t_get_data_freshness(db: Session, user: User, args: dict) -> Any:
     return freshness(db)
 
 
+def t_get_tax_overview(db: Session, user: User, args: dict) -> Any:
+    from ..services import tax
+
+    year = int(args.get("year") or date.today().year)
+    if not (2009 <= year <= date.today().year + 1):
+        raise ToolError("Ungültiges Jahr")
+    data = tax.overview(db, year)
+    data.pop("funds", None)
+    data.pop("fund_types", None)
+    return data
+
+
+def t_set_exemption_orders(db: Session, user: User, args: dict) -> Any:
+    from ..services import tax
+
+    settings = tax.get_settings(db)
+    unit_map = tax.units(db, settings)
+    who = args.get("person")
+    if who in (None, "", "gemeinsam", "joint"):
+        if "joint" not in unit_map:
+            raise ToolError("Kein gemeinsamer Freistellungsauftrag eingerichtet – Person angeben.")
+        unit = "joint"
+    else:
+        pid = _person_id(db, user, who)
+        unit = next((u.key for u in unit_map.values() if pid in u.person_ids), None)
+        if unit is None:
+            raise ToolError("Person nicht gefunden")
+    year = int(args["year"])
+    tax.set_orders(db, settings, unit, year, [{"institution": o.get("institution"), "amount": o.get("amount"), "note": o.get("note", "")} for o in args.get("orders") or []])
+    _, rows = tax.effective_orders(db, unit, year)
+    return {"year": year, "unit": unit_map[unit].label, "allowance": unit_map[unit].allowance(year), "orders": [{"institution": r.institution, "amount": r.amount} for r in rows]}
+
+
 def _category_id(db: Session, value: Any) -> int:
     from ..models import Category
 
@@ -517,6 +551,29 @@ OWNERS = {
 }
 
 TOOLS: dict[str, tuple[Callable, dict, bool, str]] = {
+    "get_tax_overview": (
+        t_get_tax_overview,
+        _schema({"year": {"type": "integer", "description": "Steuerjahr, Standard: laufendes Jahr"}}),
+        False,
+        "Kapitalerträge und Steuern eines Jahres je Steuerpflichtigen und Bank: Freistellungsaufträge und Ausschöpfung (mit Prognose bis Jahresende und Vorschlag), Verlusttöpfe, Vorabpauschale, Hinweise für die Steuererklärung, steuerfrei mitnehmbare Gewinne. Schätzung, keine Steuerberatung.",
+    ),
+    "set_exemption_orders": (
+        t_set_exemption_orders,
+        _schema(
+            {
+                "year": {"type": "integer", "description": "ab diesem Jahr gültig (gilt weiter, bis er geändert wird)"},
+                "person": {"type": ["string", "integer"], "description": "Person; leer = gemeinsamer Auftrag der Ehepartner"},
+                "orders": {
+                    "type": "array",
+                    "description": "Alle Aufträge dieser Steuerpflichtigen für das Jahr (ersetzt die bisherige Aufteilung)",
+                    "items": {"type": "object", "properties": {"institution": {"type": "string"}, "amount": MONEY, "note": {"type": "string"}}, "required": ["institution", "amount"]},
+                },
+            },
+            ["year", "orders"],
+        ),
+        True,
+        "Freistellungsaufträge eintragen oder ändern (Summe höchstens Sparer-Pauschbetrag: 1.000 € je Person, 2.000 € gemeinsam).",
+    ),
     "list_persons": (t_list_persons, _schema({}), False, "Personen im Haushalt."),
     "list_account_kinds": (t_list_account_kinds, _schema({}), False, "Verfügbare Kontoarten und welche Felder (details) sie nutzen."),
     "list_accounts": (t_list_accounts, _schema({"include_closed": {"type": "boolean"}}), False, "Alle Konten und Anlagen mit aktuellem Wert."),
@@ -710,6 +767,7 @@ TOOL_LABELS = {
     "create_category": "Kategorie angelegt",
     "create_category_rule": "Kategorieregel angelegt",
     "set_recurring_category": "Kategorie eines Vertrags geändert",
+    "set_exemption_orders": "Freistellungsaufträge geändert",
 }
 
 

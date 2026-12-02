@@ -29,6 +29,8 @@ EVENTS: dict[str, dict[str, Any]] = {
         "defaults": {"push": False, "email": False, "period": "day", "percent": "3", "amount": ""},
     },
     "valuation_due": {"label": "Bewertung oder Kurs fällig", "channels": ["push", "email"], "defaults": {"push": True, "email": False, "months": 13}},
+    "tax_allowance": {"label": "Freistellungsauftrag fast ausgeschöpft", "channels": ["push", "email"], "defaults": {"push": True, "email": False, "percent": "90"}},
+    "tax_year_end": {"label": "Steuern zum Jahresende", "channels": ["push", "email"], "defaults": {"push": True, "email": False}},
     "monthly_report": {"label": "Monatsbericht", "channels": ["email"], "defaults": {"push": False, "email": False}},
 }
 
@@ -296,12 +298,60 @@ def check_value_change(db: Session, settings: Settings, users: list[User], today
     return count
 
 
+def check_tax(db: Session, settings: Settings, users: list[User], today: date) -> int:
+    """Allowance orders nearly used up (projected to the year end) and, from 1 December, the year-end checklist."""
+    from . import tax
+
+    data = tax.overview(db, today.year, today=today)
+    count = 0
+    for user in users:
+        prefs = get_prefs(db, user.id)
+        p = prefs["tax_allowance"]
+        if p["push"] or p["email"]:
+            limit = Decimal(p.get("percent") or "90") / 100
+            for unit in data["units"]:
+                for bank in unit["banks"]:
+                    order, proj = bank["order"], bank["projected"]
+                    if not proj:
+                        continue
+                    need = proj["taxable_before"]
+                    if need <= 0 or (order > 0 and need < order * limit):
+                        continue
+                    over = need > order
+                    title = f"Freistellungsauftrag {bank['institution']}: " + ("reicht voraussichtlich nicht" if over else f"zu {pct(need / order)[1:]} genutzt")
+                    body = f"Erwartet {eur(need)} steuerpflichtige Erträge bis Jahresende, Auftrag {eur(order)}."
+                    if unit["unused"] > 0 and unit["orders_total"] < unit["allowance"]:
+                        body += f" Noch {eur(unit['allowance'] - unit['orders_total'])} Pauschbetrag nicht verteilt."
+                    key = f"taxfsa:{today.year}:{unit['key']}:{bank['institution'].casefold()}:{'over' if over else 'near'}"
+                    if notify(db, settings, user, "tax_allowance", title, body, url="/steuern", key=key, window=timedelta(days=400)):
+                        count += 1
+        p = prefs["tax_year_end"]
+        relevant = any(unit["banks"] for unit in data["units"])
+        if today.month == 12 and relevant and (p["push"] or p["email"]):
+            parts = []
+            if data["harvest"]:
+                free = sum((h["free"] for h in data["harvest"]), ZERO)
+                parts.append(f"bis zu {eur(free)} Gewinne lassen sich noch steuerfrei mitnehmen")
+            vap = data["vap"]["taxable"]
+            if vap:
+                parts.append(f"Anfang Januar wird eine Vorabpauschale von etwa {eur(vap)} (steuerpflichtig) fällig")
+            parts.append("prüf die Freistellungsaufträge fürs neue Jahr")
+            if any("Verlustbescheinigung" in h for u in data["units"] for h in u["hints"]):
+                parts.append("Verlustbescheinigung bis 15.12. beantragen")
+            body = "; ".join(parts)
+            body = body[0].upper() + body[1:] + "."
+            if notify(db, settings, user, "tax_year_end", "Steuern zum Jahresende", body, url="/steuern", key=f"taxyear:{today.year}", window=timedelta(days=400)):
+                count += 1
+    return count
+
+
 def run_daily(settings: Settings, make_session: sessionmaker, today: date | None = None) -> dict[str, int]:
     today = today or date.today()
     result: dict[str, int] = {}
     with make_session() as db:
         users = list(db.scalars(select(User)).all())
-        for name, check in (("maturity", check_maturities), ("valuation_due", check_valuations), ("value_change", check_value_change)):
+        checks = (("maturity", check_maturities), ("valuation_due", check_valuations), ("value_change", check_value_change), ("tax", check_tax))
+        for name, check in checks:
             try:
                 result[name] = check(db, settings, users, today)
             except Exception:  # noqa: BLE001

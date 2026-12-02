@@ -22,6 +22,10 @@ Entscheidungen dort mitpflegen.
   Benachrichtigungen: `notify.py` (Ereignisse, Einstellungen je User, tägliche
   Prüfungen, Monatsbericht; in Tests `push_sender`/`mail_sender` ersetzen),
   `webpush.py` (VAPID + aes128gcm, `python -m finanzen vapid`), `mailer.py`.
+  `tax.py` (Steuern: Freistellungsaufträge in `tax_exemption_orders`, Steuerpflichtige
+  aus `app_state.tax_settings`, Kapitalerträge je Bank wie die Bank mit Verlusttöpfen,
+  Vorabpauschale mit Basiszins-Tabelle `BASE_RATES` – jedes Jahr nach dem BMF-Schreiben
+  im Januar ergänzen –, Prognose, Vorschlag, Gewinnmitnahme; API in `api/tax.py`, Seite `/steuern`),
   `recurring.py` (wiederkehrende Zahlungen: Schlüssel, Intervall, Kategorieregeln;
   Übersicht in `api/recurring.py`, Regeln werden bei jedem Aufruf zugeordnet).
   MCP: `mcp/oauth.py` (OAuth-2.1-Autorisierung mit DCR, PKCE, Zustimmungsseite;
