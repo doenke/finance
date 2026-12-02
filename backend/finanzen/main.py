@@ -93,7 +93,14 @@ def create_app(settings: Settings | None = None, migrate: bool = True) -> FastAP
             length = request.headers.get("content-length", "")
             if "json" in request.headers.get("content-type", "") and length.isdigit() and int(length) <= audit.MAX_BODY:
                 body = await request.body()
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception:
+            log.exception("request failed: %s %s", request.method, request.url.path)
+            raise
+        if response.status_code >= 500:
+            # access logging is off: server errors still show up with their path (no query, no body)
+            log.error("server error %s: %s %s", response.status_code, request.method, request.url.path)
         if request.method in UNSAFE_METHODS and request.url.path.startswith("/api/") and response.status_code < 400:
             cache.bump()
             who = getattr(request.state, "audit_user", None)
