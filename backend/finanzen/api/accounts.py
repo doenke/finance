@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
@@ -823,14 +824,32 @@ def create_instrument(data: InstrumentIn, request: Request, db: Session = Depend
     return instrument_out(db, instrument)
 
 
+@router.get("/instruments/{instrument_id}/details-page")
+def instrument_details_page(instrument_id: int, db: Session = Depends(get_db)) -> RedirectResponse:
+    """Redirect to the instrument's page at Deutsche Börse (prices, charts, key data)."""
+    from ..services.links import detail_url
+
+    instrument = db.get(Instrument, instrument_id)
+    if instrument is None:
+        raise HTTPException(404, "Wertpapier nicht gefunden")
+    url = detail_url(instrument)
+    if url is None:
+        raise HTTPException(404, "Für dieses Wertpapier gibt es keine Detailseite (keine ISIN).")
+    db.commit()
+    return RedirectResponse(url, status_code=302)
+
+
 @router.put("/instruments/{instrument_id}", response_model=InstrumentOut)
 def update_instrument(instrument_id: int, data: InstrumentIn, request: Request, db: Session = Depends(get_db)) -> InstrumentOut:
     instrument = db.get(Instrument, instrument_id)
     if instrument is None:
         raise HTTPException(404, "Wertpapier nicht gefunden")
     before = (instrument.price_source, instrument.price_symbol, instrument.isin)
+    old_page = (instrument.isin, instrument.kind)
     for k, v in data.model_dump().items():
         setattr(instrument, k, v)
+    if (instrument.isin, instrument.kind) != old_page and (instrument.details or {}).get("detail_url"):
+        instrument.details = {k: v for k, v in instrument.details.items() if k != "detail_url"}  # find the page again
     try:
         db.commit()
     except IntegrityError:

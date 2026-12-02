@@ -117,6 +117,9 @@
             <tr>
               <td>
                 <a href="/wertpapiere/{p.instrument.id}">{p.instrument.name}</a>
+                {#if p.instrument.isin && !['crypto', 'stak'].includes(p.instrument.kind)}
+                  <a class="ext" href="/api/instruments/{p.instrument.id}/details-page" target="_blank" rel="noopener noreferrer" title="Kurse und Details bei der Deutschen Börse" aria-label="Kurse und Details bei der Deutschen Börse"><Icon name="external" size={14} /></a>
+                {/if}
                 <div class="muted small">{p.instrument.isin ?? p.instrument.price_symbol ?? label(meta.value?.instrument_kinds, p.instrument.kind)}</div>
               </td>
               <td class="r num hide-sm">{formatNumber(p.quantity, 8)}</td>
@@ -387,5 +390,14 @@
       grid-column: 1 / -1;
       font-size: 0.8rem;
     }
+  }
+  .ext {
+    display: inline-flex;
+    vertical-align: -2px;
+    margin-left: 4px;
+    color: var(--muted);
+  }
+  .ext:hover {
+    color: var(--accent);
   }
 </style>

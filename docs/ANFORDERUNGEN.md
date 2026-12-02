@@ -103,6 +103,7 @@ Priorität: **M** = Muss (MVP), **S** = Soll (Phase 2), **K** = Kann (später).
 | F-WP-02b | **Mehrere Kursquellen verwalten:** Anbieter in den Einstellungen anlegen (ggf. mit API-Key), je Wertpapier eine bevorzugte Quelle plus Ausweichreihenfolge; schlägt eine Quelle fehl, wird die nächste versucht. Herkunft jedes Kurses wird gespeichert. | S |
 | F-WP-02c | Fehlende oder veraltete Kurse (älter als X Handelstage) werden in der Oberfläche markiert. | M |
 | F-WP-03 | Historische Kurse werden beim Anlegen eines Wertpapiers bzw. nach einem Import rückwirkend geladen, damit Verlaufscharts und Renditen ab Kauf stimmen. | M |
+| F-WP-03a | Link zur Detailseite jedes Wertpapiers mit ISIN bei der Deutschen Börse (`live.deutsche-boerse.com/{aktie|etf|fonds|…}/{ISIN}`); die App probiert über `GET /api/instruments/{id}/details-page` die Arten durch (Treffer = ISIN im Seitentitel), merkt sich die Adresse in `details.detail_url` und leitet weiter; ohne Treffer onvista-Suche. Nicht für Krypto und STAK. | S |
 | F-WP-04 | Manuelle Kurseingabe als Fallback und für Werte ohne Kursquelle. | M |
 | F-WP-05 | Kapitalmaßnahmen: Splits und Ausschüttungen in Stücken lassen sich erfassen. | S |
 | F-WP-06 | Depottransaktionstypen: Kauf, Verkauf, Einlieferung, Auslieferung, Dividende/Ausschüttung, Zinsen, Steuer, Steuererstattung, Gebühr, Vorabpauschale. | M |

@@ -230,6 +230,12 @@ Kaufposten frei wird. Gerechnet wird nach FIFO. Dazu kommen deine Verkäufe
 nach Jahr – getrennt in steuerpflichtig und steuerfrei, mit Hinweis auf die
 Freigrenze von 1.000 €.
 
+**Mehr zu einem Wertpapier:** Das kleine Pfeil-Symbol neben jeder Position (und
+der Link auf der Wertpapierseite) öffnet die Seite des Papiers bei der
+**Deutschen Börse** – mit Kursverlauf, Kennzahlen und Stammdaten. Finanzen findet
+die passende Seite über die ISIN selbst, auch wenn die Art (Aktie, ETF, Fonds)
+nicht ganz stimmt.
+
 **Positionen im Vergleich:** In jedem Depot (und unter **Anlagen** für alle
 Depots zusammen) vergleichst du die einzelnen Wertpapiere: Kursverlauf
 aller Positionen ab gleichem Start, Gewichtung, Rendite gegen Schwankung als

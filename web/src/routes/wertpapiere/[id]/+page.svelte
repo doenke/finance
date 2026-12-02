@@ -91,6 +91,9 @@
   {#if error}<p class="error">{error}</p>{/if}
   {#if form && instrument}
     <h1>{instrument.name}</h1>
+    {#if instrument.isin && !['crypto', 'stak'].includes(instrument.kind)}
+      <a class="ext" href="/api/instruments/{instrument.id}/details-page" target="_blank" rel="noopener noreferrer">Kurse und Details bei der Deutschen Börse ↗</a>
+    {/if}
     <form class="card stack" onsubmit={save}>
       <div class="grid">
         <label class="wide">Name <input bind:value={form.name} required /></label>
