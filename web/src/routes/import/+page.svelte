@@ -296,7 +296,7 @@
             {/if}
           </thead>
           <tbody>
-            {#each preview.rows.slice(0, 200) as r (r.line)}
+            {#each preview.rows.slice(0, 200) as r (`${r.line}:${r.withheld ?? ''}`)}
               <tr class={r.status}>
                 <td><span class="badge {r.status}">{statusLabel[r.status]}</span>{#if r.error || r.message}<div class="small muted">{r.error || r.message}</div>{/if}</td>
                 <td>{formatDate(r.booking_date ?? r.date)}</td>
