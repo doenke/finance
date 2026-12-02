@@ -49,7 +49,6 @@
   <div class="row head">
     <h1>Konten &amp; Anlagen</h1>
     <div class="row">
-      <a class="btn" href="/import">Import</a>
       <a class="btn primary" href="/konten/neu"><Icon name="plus" size={18} /> Konto</a>
     </div>
   </div>

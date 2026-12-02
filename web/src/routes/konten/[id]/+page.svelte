@@ -83,6 +83,9 @@
         {#if account.value_as_of}<div class="muted small">Stand {formatDate(account.value_as_of)}</div>{/if}
       </div>
       <div class="actions">
+        {#if account.mode === 'cash' || account.mode === 'holdings'}
+          <a class="btn" href="/import?konto={account.id}">Import</a>
+        {/if}
         <a class="btn" href="/konten/{account.id}/bearbeiten"><Icon name="edit" size={18} /> Bearbeiten</a>
         <button class="btn danger" onclick={remove}><Icon name="trash" size={18} /> Löschen</button>
       </div>

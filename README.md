@@ -301,7 +301,8 @@ CSV, Finanzen sagt dir das beim Abruf.
 
 ### 6. Umsätze und Depots importieren
 
-Unter **Konten → Import** liest Finanzen den CSV-Export deiner Bank
+Öffne das Konto oder Depot und tippe auf **Import** – so ist gleich klar, wohin
+die Daten gehen. Finanzen liest den CSV-Export deiner Bank
 (Sparkasse „CSV-CAMT“, DKB, OLB, …), Exporte aus **Portfolio
 Performance** und die Transaktionsliste von **BSDEX**. Bei BSDEX landen
 ausgeführte Käufe und Verkäufe im Krypto-Depot, Einzahlungen und der

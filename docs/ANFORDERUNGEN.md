@@ -89,7 +89,7 @@ Priorität: **M** = Muss (MVP), **S** = Soll (Phase 2), **K** = Kann (später).
 | F-IM-02b | **BSDEX (Börse Stuttgart Digital Exchange):** Import der Transaktionshistorie (CSV-Export) mit Kauf, Verkauf, EUR-Ein- und -Auszahlung, Krypto-Ein- und -Auslieferung und Gebühren. Der Bitcoin-Bestand wird als Krypto-Depot geführt, das EUR-Guthaben bei BSDEX als Verrechnungskonto. Bestand nach Import mit dem tatsächlichen Bestand abgleichbar (Korrekturbuchung bei Abweichung). | M |
 | F-IM-03 | Import historischer Depottransaktionen aus **Portfolio Performance** (CSV-Export), um Renditen ab dem echten Kaufdatum zu berechnen. | M |
 | F-IM-04 | Import historischer Kontoumsätze (CSV) der übrigen Banken für den Zeitraum vor dem ersten FinTS-Abruf. | M |
-| F-IM-05 | Jeder Import zeigt eine Vorschau (neu / Dublette / Fehler) und lässt sich als Ganzes rückgängig machen. | M |
+| F-IM-05 | Jeder Import zeigt eine Vorschau (neu / Dublette / Fehler) und lässt sich als Ganzes rückgängig machen. Gestartet wird er auf der Seite des Kontos („Import“ → `/import?konto=ID`): Ziel fest, nur passende Arten (Umsätze, Portfolio Performance, BSDEX), Importliste nur dieses Kontos. `/import` ohne Konto bleibt für das Teilen aus anderen Apps. | M |
 | F-IM-06 | Manuelle Erfassung und Bearbeitung von Konten, Salden, Umsätzen und Depottransaktionen für alles ohne Schnittstelle. | M |
 | F-IM-07 | PDF-Import weiterer Abrechnungen (z. B. Sparkasse/Comdirect), falls FinTS-Depotumsätze fehlen. | K |
 

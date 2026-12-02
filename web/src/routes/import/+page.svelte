@@ -32,6 +32,26 @@
   let error = $state('');
   let info = $state('');
   let busy = $state(false);
+  // Opened from an account ("Import" on its page): the target is fixed, only fitting kinds are offered.
+  let fixed = $state<Account | null>(null);
+
+  function kindsFor(a: Account): Kind[] {
+    if (a.kind === 'krypto') return ['bsdex', 'pp'];
+    return a.mode === 'holdings' ? ['pp'] : ['bookings'];
+  }
+  const allKinds: { key: Kind; label: string }[] = [
+    { key: 'bookings', label: 'Kontoumsätze (CSV)' },
+    { key: 'pp', label: 'Portfolio Performance' },
+    { key: 'bsdex', label: 'BSDEX' }
+  ];
+  const offeredKinds = $derived(fixed ? allKinds.filter((k) => kindsFor(fixed!).includes(k.key)) : allKinds);
+  const shownBatches = $derived(fixed ? batches.filter((b) => b.account_name === fixed!.name) : batches);
+
+  function chooseKind(k: Kind) {
+    kind = k;
+    preview = null;
+    if (!fixed) accountId = null;
+  }
 
   const targets = $derived(
     accounts.filter((a) => !a.closed && (kind === 'bsdex' ? a.kind === 'krypto' : kind === 'pp' ? a.mode === 'holdings' : a.mode !== 'holdings'))
@@ -57,6 +77,13 @@
   }
   onMount(async () => {
     await load();
+    const konto = Number(page.url.searchParams.get('konto'));
+    const target = accounts.find((a) => a.id === konto);
+    if (target) {
+      fixed = target;
+      kind = kindsFor(target)[0];
+      accountId = target.id;
+    }
     await pickUpShared();
   });
 
@@ -199,15 +226,22 @@
 <svelte:head><title>Import – Finanzen</title></svelte:head>
 
 <div class="stack">
-  <a class="back" href="/konten">← Konten</a>
-  <h1>Import</h1>
+  {#if fixed}
+    <a class="back" href="/konten/{fixed.id}">← {fixed.name}</a>
+    <h1>Import in {fixed.name}</h1>
+  {:else}
+    <a class="back" href="/konten">← Konten</a>
+    <h1>Import</h1>
+  {/if}
 
   <section class="card stack">
-    <div class="seg" role="radiogroup" aria-label="Art des Imports">
-      <button role="radio" aria-checked={kind === 'bookings'} class:active={kind === 'bookings'} onclick={() => { kind = 'bookings'; accountId = null; preview = null; }}>Kontoumsätze (CSV)</button>
-      <button role="radio" aria-checked={kind === 'pp'} class:active={kind === 'pp'} onclick={() => { kind = 'pp'; accountId = null; preview = null; }}>Portfolio Performance</button>
-      <button role="radio" aria-checked={kind === 'bsdex'} class:active={kind === 'bsdex'} onclick={() => { kind = 'bsdex'; accountId = null; preview = null; }}>BSDEX</button>
-    </div>
+    {#if offeredKinds.length > 1}
+      <div class="seg" role="radiogroup" aria-label="Art des Imports">
+        {#each offeredKinds as k (k.key)}
+          <button role="radio" aria-checked={kind === k.key} class:active={kind === k.key} onclick={() => chooseKind(k.key)}>{k.label}</button>
+        {/each}
+      </div>
+    {/if}
     <p class="muted small">
       {#if kind === 'bookings'}
         CSV-Export deiner Bank, z. B. Sparkasse („CSV-CAMT“), DKB oder OLB. Die Spalten werden erkannt; du kannst sie unten anpassen und als Vorlage speichern. Doppelte Buchungen werden übersprungen.
@@ -220,13 +254,15 @@
       {/if}
     </p>
     <div class="grid">
-      <label>
-        In Konto
-        <select bind:value={accountId} onchange={runPreview}>
-          <option value={null}>– bitte wählen –</option>
-          {#each targets as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
-        </select>
-      </label>
+      {#if !fixed}
+        <label>
+          In Konto
+          <select bind:value={accountId} onchange={runPreview}>
+            <option value={null}>– bitte wählen –</option>
+            {#each targets as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
+          </select>
+        </label>
+      {/if}
       <label>
         Datei
         <input type="file" accept=".csv,.txt,text/csv" onchange={onFile} disabled={!accountId} />
@@ -335,11 +371,11 @@
 
   <section class="card stack">
     <h2>Letzte Importe</h2>
-    {#if batches.length === 0}
+    {#if shownBatches.length === 0}
       <p class="muted">Noch keine Importe.</p>
     {:else}
       <ul class="list">
-        {#each batches as b (b.id)}
+        {#each shownBatches as b (b.id)}
           <li>
             <div class="grow">
               <strong>{b.filename || (b.kind === 'bookings' ? 'Kontoumsätze' : b.kind === 'bsdex' ? 'BSDEX' : 'Portfolio Performance')}</strong>
