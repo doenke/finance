@@ -146,7 +146,7 @@ def test_daily_checks(setup):
     assert "Neuer Wert für „HDI Privatrente“?" in titles
     assert box.mail == []  # e-mail is opt-in
     # nothing twice
-    assert notify.run_daily(settings, make, today=today + timedelta(days=1)) == {"maturity": 0, "valuation_due": 0, "value_change": 0}
+    assert notify.run_daily(settings, make, today=today + timedelta(days=1)) == {"maturity": 0, "valuation_due": 0, "value_change": 0, "tax": 0}
 
 
 def test_value_change_and_report(setup):

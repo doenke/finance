@@ -77,6 +77,9 @@ _ROUTES: list[tuple[str, str, str]] = [
     ("POST", r"/api/bank-logins/\d+/sync", "Bankabruf gestartet"),
     ("POST", r"/api/bank-logins/\d+/link", "Bankkonten verknüpft"),
     ("POST", r"/api/fints/jobs/[^/]+/cancel", "Bankabruf abgebrochen"),
+    ("PUT", r"/api/tax/settings", "Steuereinstellungen geändert"),
+    ("PUT", r"/api/tax/orders", "Freistellungsaufträge geändert"),
+    ("PUT", r"/api/tax/funds/\d+", "Fondsart für die Teilfreistellung geändert"),
     ("POST", r"/api/persons", "Person angelegt"),
     ("PUT", r"/api/persons/\d+", "Person geändert"),
     ("DELETE", r"/api/persons/\d+", "Person gelöscht"),
@@ -107,6 +110,7 @@ _SKIP = re.compile(r"(/preview$|/scenarios$|^/api/fints/jobs/[^/]+/answer$|^/api
 _TARGETS: list[tuple[re.Pattern, type, str, str]] = [
     (re.compile(r"^/api/accounts/(\d+)"), Account, "name", "Konto"),
     (re.compile(r"^/api/(?:prices/)?instruments/(\d+)"), Instrument, "name", "Wertpapier"),
+    (re.compile(r"^/api/tax/funds/(\d+)"), Instrument, "name", "Wertpapier"),
     (re.compile(r"^/api/persons/(\d+)"), Person, "name", "Person"),
     (re.compile(r"^/api/banks/(\d+)"), Bank, "name", "Bank"),
     (re.compile(r"^/api/bank-logins/(\d+)"), BankLogin, "name", "Bankzugang"),
@@ -121,7 +125,7 @@ _TARGETS: list[tuple[re.Pattern, type, str, str]] = [
 _MCP_CLIENT = re.compile(r"^/api/mcp/clients/([^/]+)$")
 
 # Only these body fields end up in the log, in this order.
-DETAIL_FIELDS = ["name", "pattern", "date", "booking_date", "type", "kind", "amount", "value", "quantity", "price", "counterparty", "purpose", "filename"]
+DETAIL_FIELDS = ["name", "pattern", "year", "fund_type", "date", "booking_date", "type", "kind", "amount", "value", "quantity", "price", "counterparty", "purpose", "filename"]
 
 
 def label(method: str, path: str) -> str | None:

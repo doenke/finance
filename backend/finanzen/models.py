@@ -427,3 +427,25 @@ class AuditEntry(Base):
     action: Mapped[str] = mapped_column(String(120))
     target: Mapped[str] = mapped_column(String(255), default="")
     detail: Mapped[str] = mapped_column(String(500), default="")
+
+
+# --- Taxes -----------------------------------------------------------------------------------------
+
+
+class TaxExemptionOrder(Base):
+    """Freistellungsauftrag: allowance a tax unit (married couple or one person) gives one bank for a year.
+
+    The orders of a unit stay valid until changed: a year without rows uses the latest earlier year. A row with an
+    empty institution only marks "no orders from this year on".
+    """
+
+    __tablename__ = "tax_exemption_orders"
+    __table_args__ = (UniqueConstraint("year", "unit", "institution"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, index=True)
+    unit: Mapped[str] = mapped_column(String(20))  # "joint" or "p<person id>"
+    institution: Mapped[str] = mapped_column(String(120), default="")
+    amount: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"))
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

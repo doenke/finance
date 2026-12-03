@@ -109,8 +109,11 @@ def bookings_commit(data: BookingImportIn, db: Session = Depends(get_db), user: 
             kinds_by_id[r["external_id"]] = guess_kind(r["counterparty"], r["purpose"], r["amount"])
     for r in new:
         if r["withheld"]:
-            # tax on interest lowers the interest (the return), otherwise it is just a debit
-            kind = "interest" if kinds_by_id.get(r["external_id"].rsplit(":", 1)[0]) == "interest" else "other"
+            # tax on interest lowers the interest (the return); other withheld taxes are tax, fees just a debit
+            if kinds_by_id.get(r["external_id"].rsplit(":", 1)[0]) == "interest":
+                kind = "interest"
+            else:
+                kind = "tax" if r["withheld"] == "tax" else "other"
         else:
             kind = kinds_by_id.get(r["external_id"]) or guess_kind(r["counterparty"], r["purpose"], r["amount"])
         db.add(
