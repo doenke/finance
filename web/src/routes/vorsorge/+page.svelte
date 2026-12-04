@@ -6,6 +6,7 @@
   import DecimalInput from '#lib/DecimalInput.svelte';
   import { formatDate, formatMoney, toNumber } from '#lib/format.ts';
   import Money from '#lib/Money.svelte';
+  import PensionImport from '#lib/PensionImport.svelte';
   import { household, loadPersons } from '#lib/persons.svelte.ts';
 
   interface Pension {
@@ -66,6 +67,7 @@
   let data = $state<Projection | null>(null);
   let error = $state('');
   let loading = $state(false);
+  let reload = $state(0); // bumped after an import
 
   onMount(() => {
     loadPersons();
@@ -74,6 +76,7 @@
   const num = (v: string | null | undefined) => (v == null || String(v).trim() === '' ? null : Number(String(v).replace(',', '.')));
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
+    void reload;
     const q = new URLSearchParams();
     if (personId !== null) q.set('person_id', String(personId));
     if (retireOn) q.set('retire_on', retireOn);
@@ -212,7 +215,7 @@
             {/each}
           </ul>
         {:else}
-          <p class="muted small">Noch keine Rente hinterlegt. Lade deine Renteninformation hoch oder trag bei einem Vorsorge-Vertrag die prognostizierte Rente ein.</p>
+          <p class="muted small">Noch keine Rente hinterlegt. Importiere unten deine Digitale Rentenübersicht oder trag bei einem Vorsorge-Vertrag die prognostizierte Rente ein.</p>
         {/if}
       </section>
       <section class="card stack">
@@ -242,6 +245,8 @@
   {:else if !error}
     <p class="muted">Lädt …</p>
   {/if}
+
+  <PensionImport ondone={() => reload++} />
 </div>
 
 <style>
