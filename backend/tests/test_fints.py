@@ -267,6 +267,9 @@ def test_friendly_errors_use_bank_codes():
     assert "Produkt-ID" in _friendly_error(exc, msgs)
     assert "PIN" in _friendly_error(exc, [("9931", "PIN gesperrt")])
     assert _friendly_error(exc, [("9999", "Irgendwas")]) == "Die Bank meldet: 9999 Irgendwas"
+    # 9010 is generic: the bank's own reason is shown
+    assert _friendly_error(exc, [("9010", "Auftrag abgelehnt"), ("9050", "Teilweise fehlerhaft"), ("9391", "Benutzerkennung unbekannt")]) == "Die Bank meldet: 9391 Benutzerkennung unbekannt"
+    assert "ohne Begründung" in _friendly_error(exc, [("9010", "")])
     assert "ohne Begründung" in _friendly_error(BankRejected(400, []))
     unreachable = type("FinTSConnectionError", (Exception,), {})("Could not connect to FinTS endpoint: timeout")
     assert "nicht erreichbar" in _friendly_error(unreachable, [])

@@ -471,9 +471,11 @@ def _bank_text(messages: list[tuple[str, str]]) -> str | None:
             "Die Bank hat die Anmeldung abgelehnt: Anmeldename oder PIN ist falsch. Gemeint ist der Anmeldename bzw. die "
             "Legitimations-ID aus dem Online-Banking, nicht dein Name. Achtung: Nach drei falschen Versuchen sperrt die Bank den Zugang."
         )
-    if "9010" in codes:
-        return "Die Bank lehnt die Anfrage ab – passen Bankleitzahl und FinTS-Adresse zusammen?"
-    text = "; ".join(f"{c} {t}".strip() for c, t in errors[:2])
+    # 9010 only says "not processed"; the reason usually comes as a further code with a text.
+    specific = [(c, t) for c, t in errors if c != "9010"] or errors
+    text = "; ".join(dict.fromkeys(f"{c} {t}".strip() for c, t in specific[:3]))
+    if codes == {"9010"} and not any(t for _, t in errors):
+        return "Die Bank lehnt die Anfrage ohne Begründung ab (9010). Häufige Ursachen: Anmeldename oder PIN falsch, Bankleitzahl und FinTS-Adresse passen nicht zusammen."
     return f"Die Bank meldet: {text}"
 
 
