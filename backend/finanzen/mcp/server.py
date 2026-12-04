@@ -21,6 +21,7 @@ from ..api import accounts as acc_api
 from ..db import get_db
 from ..models import Account, Instrument, OAuthClient, Person, Trade, Transaction, User, Valuation
 from ..services import audit
+from ..services.pension import save_statement
 from ..services.performance import PERIODS, Scope, net_worth, performance
 from .oauth import challenge_headers, require_bearer
 
@@ -391,23 +392,10 @@ def t_add_pension_statement(db: Session, user: User, args: dict) -> Any:
         entry["payout_start"] = date.fromisoformat(args["payout_start"]).isoformat()
     if args.get("note"):
         entry["note"] = str(args["note"])[:500]
-    details = dict(account.details or {})
-    history = [h for h in details.get("statements", []) if h.get("date") != entry["date"]] + [entry]
-    history.sort(key=lambda h: h["date"])
-    details["statements"] = history
-    latest = history[-1]
-    if latest is entry:  # only the newest statement sets the current figures
-        if "projected" in entry:
-            details["expected_pension"] = entry["projected"]
-        if "current" in entry:
-            details["current_pension"] = entry["current"]
-        if "payout_start" in entry:
-            details["payout_start"] = entry["payout_start"]
-        details["info_date"] = entry["date"]
-    account.details = details
+    details = save_statement(db, account, entry)
     db.commit()
     cache.bump()
-    return {"account_id": account.id, "name": account.name, "statements": len(history), "current": {k: details.get(k) for k in ("expected_pension", "current_pension", "payout_start", "info_date")}}
+    return {"account_id": account.id, "name": account.name, "statements": len(details["statements"]), "current": {k: details.get(k) for k in ("expected_pension", "current_pension", "payout_start", "info_date")}}
 
 
 def t_get_retirement_projection(db: Session, user: User, args: dict) -> Any:

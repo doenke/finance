@@ -80,6 +80,7 @@ _ROUTES: list[tuple[str, str, str]] = [
     ("PUT", r"/api/tax/settings", "Steuereinstellungen geändert"),
     ("PUT", r"/api/tax/orders", "Freistellungsaufträge geändert"),
     ("PUT", r"/api/tax/funds/\d+", "Fondsart für die Teilfreistellung geändert"),
+    ("POST", r"/api/pensions/overview/commit", "Rentenübersicht importiert"),
     ("POST", r"/api/persons", "Person angelegt"),
     ("PUT", r"/api/persons/\d+", "Person geändert"),
     ("DELETE", r"/api/persons/\d+", "Person gelöscht"),

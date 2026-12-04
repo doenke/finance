@@ -268,9 +268,15 @@ unter „Steigerung ab Rentenbeginn“ ändern. Finanzen zeigt dazu, was am Ende
 der Entnahmezeit real übrig ist. Rentenbeginn, Sparrate, Inflation, Renditen und Entnahmedauer
 stellst du selbst ein. Netto ist grob geschätzt: Kranken- und Pflegeversicherung der
 Rentner, Einkommensteuer nach Grundtarif und Abgeltungsteuer auf Gewinne. Die
-Renteninformation der Deutschen Rentenversicherung lädst du als PDF bei
-Claude hoch; der Assistent trägt sie über die MCP-Anbindung als Vertrag
-„Gesetzliche Rente“ ein und behält jede Renteninformation im Verlauf.
+Alle Verträge auf einmal holst du dir aus der **Digitalen Rentenübersicht**:
+Exportiere auf rentenuebersicht.de deine Vorsorgeansprüche als CSV und lade
+die Datei unten auf der Seite **Vorsorge** hoch. Finanzen ordnet jeden Vertrag
+über Vertragsnummer, Anbieter und Produktart deinen Verträgen zu – oder legt
+ihn neu an –, du prüfst die Vorschau und übernimmst. Gesetzliche Rente,
+Riester, Basisrente und private Renten bekommen ihre Prognose und den
+Rentenbeginn, der Kapitalstand landet als Bewertung im Vertrag, und jeder
+Stand bleibt im Verlauf. Einzelne Renteninformationen kannst du auch als PDF
+bei Claude hochladen; der Assistent trägt sie über die MCP-Anbindung ein.
 
 ### 5. Bank verbinden (FinTS)
 
