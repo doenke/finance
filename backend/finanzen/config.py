@@ -41,6 +41,7 @@ class Settings:
     backup_keep_days: int = 30
     secrets_key: str = ""
     fints_product_id: str = ""
+    eodhd_api_token: str = ""  # fallback price source
     fints_sync_schedule: str = "15 5 * * *"
     smtp_host: str = ""
     smtp_port: int = 587
@@ -109,6 +110,7 @@ def load_settings() -> Settings:
         backup_keep_days=int(env.get("BACKUP_KEEP_DAYS", "30")),
         secrets_key=env.get("SECRETS_KEY", ""),
         fints_product_id=env.get("FINTS_PRODUCT_ID", ""),
+        eodhd_api_token=env.get("EODHD_API_TOKEN", ""),
         fints_sync_schedule=env.get("FINTS_SYNC_SCHEDULE", "15 5 * * *"),
         smtp_host=env.get("SMTP_HOST", ""),
         smtp_port=int(env.get("SMTP_PORT", "587") or "587"),

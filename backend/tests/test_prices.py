@@ -289,3 +289,104 @@ def test_onvista_throttled_history_uses_quote(client, monkeypatch):
     with pytest.raises(RateLimited, match="Pause"):
         sync._history("onvista", "FUND:16353294", date(2026, 11, 1))
     assert len(calls) - before == asked  # paused: no further request
+
+
+EODHD_SEARCH = [
+    {"Code": "DEKAG", "Exchange": "F", "Name": "Deka-ESG Gesundheit TF", "Type": "FUND", "Currency": "EUR", "ISIN": "DE0009771980", "isPrimary": False},
+    {"Code": "DE0009771980", "Exchange": "EUFUND", "Name": "Deka-ESG Gesundheit TF", "Type": "FUND", "Currency": "EUR", "ISIN": "DE0009771980", "isPrimary": True},
+    {"Code": "XDEX", "Exchange": "XETRA", "Name": "Anderes Papier", "Type": "ETF", "Currency": "EUR", "ISIN": "IE0000000000"},
+]
+
+
+def eodhd_transport(calls, status=200):
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        assert request.url.params["api_token"] == "geheim"
+        if status != 200:
+            return httpx.Response(status, text="API Rate Limit Exceeded")
+        if request.url.path.startswith("/api/search/"):
+            return httpx.Response(200, json=EODHD_SEARCH)
+        if request.url.path.startswith("/api/eod/"):
+            return httpx.Response(200, json=[{"date": "2026-12-03", "close": 101.5}, {"date": "2026-12-04", "close": 102.25}])
+        return httpx.Response(404)
+
+    return httpx.MockTransport(handler)
+
+
+def test_eodhd_adapter():
+    from finanzen.services.prices import RateLimited
+    from finanzen.services.prices.eodhd import EodhdSource, split_symbol
+
+    calls = []
+    src = EodhdSource(transport=eodhd_transport(calls))
+    with pytest.raises(PriceSourceError, match="Schlüssel"):
+        src.history("VWCE.XETRA", date(2026, 12, 1), date(2026, 12, 5))
+    assert not calls and not src.configured
+    src.configure(" geheim ")
+    # Frankfurt before the fund listing (German venue first), only results with the same ISIN
+    assert src.find_by_isin("DE0009771980") == "DEKAG.F@EUR"
+    points = src.history("DEKAG.F@EUR", date(2026, 12, 1), date(2026, 12, 5))
+    assert [(p.date, p.close, p.currency) for p in points] == [(date(2026, 12, 3), D("101.500000"), "EUR"), (date(2026, 12, 4), D("102.250000"), "EUR")]
+    assert split_symbol("BTC-EUR.CC") == ("BTC-EUR.CC", "EUR") and split_symbol("TSLA.US") == ("TSLA.US", "USD")
+    limited = EodhdSource(transport=eodhd_transport([], status=402))
+    limited.configure("geheim")
+    with pytest.raises(RateLimited, match="aufgebraucht"):
+        limited.history("VWCE.XETRA", date(2026, 12, 1), date(2026, 12, 5))
+
+
+def test_eodhd_fallback_in_sync(client, monkeypatch):
+    """onvista refuses the history: EODHD fills in (the ISIN search is remembered), the quote is not needed."""
+    from finanzen.models import Instrument, Price
+    from finanzen.services import sync
+    from finanzen.services.prices import RateLimited
+    from finanzen.services.prices.eodhd import EodhdSource
+
+    class Throttled(FakeSource):
+        name = "onvista"
+
+        def history(self, symbol, start, end, quote_fallback=True):
+            raise RateLimited("onvista verweigert gerade den Zugriff (zu viele Anfragen).")
+
+        def latest(self, symbol, start, end):
+            raise AssertionError("EODHD comes before the quote")
+
+    calls = []
+    eodhd = EodhdSource(transport=eodhd_transport(calls))
+    eodhd.configure("geheim")
+    monkeypatch.setitem(prices_pkg.SOURCES, "onvista", Throttled())
+    monkeypatch.setitem(prices_pkg.SOURCES, "eodhd", eodhd)
+    monkeypatch.setattr(sync, "_paused", {})
+    monkeypatch.setattr(sync, "sync_fx", lambda db: None)
+    login(client)
+    assert "eodhd" not in [s["key"] for s in client.get("/api/prices/sources").json()]
+    assert client.get("/api/prices/status").json()["eodhd"] is True
+    with client.app.state.sessionmaker() as db:
+        inst = Instrument(kind="fund", name="Deka-ESG Gesundheit TF", isin="DE0009771980", price_source="onvista", price_symbol="FUND:123", currency="EUR")
+        db.add(inst)
+        db.commit()
+        status = sync.sync_all(db)
+        assert status["updated"] == 1 and not status["errors"] and not status["throttled"]
+        db.refresh(inst)
+        assert inst.details["eodhd_symbol"] == "DEKAG.F@EUR"
+        assert {p.source for p in db.query(Price).filter_by(instrument_id=inst.id)} == {"eodhd"}
+        sync.sync_all(db)
+    assert sum(c.startswith("/api/search/") for c in calls) == 1  # looked up once
+    assert sum(c.startswith("/api/eod/") for c in calls) == 2
+
+
+def test_retry_only_failed(client, monkeypatch):
+    from finanzen.services import sync
+
+    seen = []
+    monkeypatch.setattr(sync, "sync_fx", lambda db: None)
+    monkeypatch.setattr(sync, "sync_instrument", lambda db, inst, full=False: seen.append(inst.name) or 1)
+    login(client)
+    with client.app.state.sessionmaker() as db:
+        from finanzen.models import Instrument
+
+        a = Instrument(kind="etf", name="A", isin="IE00B4L5Y983", price_source="onvista", price_symbol="FUND:1")
+        b = Instrument(kind="etf", name="B", isin="IE00B4L5Y984", price_source="onvista", price_symbol="FUND:2")
+        db.add_all([a, b])
+        db.commit()
+        assert sync.sync_all(db, only={b.id})["total"] == 1
+    assert seen == ["B"]

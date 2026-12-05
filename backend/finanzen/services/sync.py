@@ -23,16 +23,25 @@ RETRIES = 2  # automatic retries of a throttled run, each after the break
 _paused: dict[str, float] = {}
 
 
-def _history(name: str, symbol: str, start: date) -> list:
-    until = _paused.get(name, 0.0)
+def _history(name: str, symbol: str, start: date, latest: bool = False) -> list:
+    """Prices from one source; a source that throttles gets a break (the onvista quote is paused separately)."""
+    key = f"{name}:quote" if latest else name
+    until = _paused.get(key, 0.0)
     if until > time.monotonic():
         minutes = max(1, round((until - time.monotonic()) / 60))
         raise RateLimited(f"{SOURCES[name].label} hat zu viele Anfragen gemeldet – Pause, neuer Versuch in etwa {minutes} Minuten.")
+    source = SOURCES[name]
     try:
-        return SOURCES[name].history(symbol, start, date.today())
+        if latest:
+            if not hasattr(source, "latest"):
+                raise PriceSourceError(f"{source.label} liefert keinen Einzelkurs.")
+            return source.latest(symbol, start, date.today())
+        if hasattr(source, "latest"):  # onvista: the quote is a separate, last step of the chain
+            return source.history(symbol, start, date.today(), quote_fallback=False)
+        return source.history(symbol, start, date.today())
     except RateLimited:
-        _paused[name] = time.monotonic() + PAUSE_SECONDS
-        log.warning("%s throttles requests, pausing it for %d minutes", name, PAUSE_SECONDS // 60)
+        _paused[key] = time.monotonic() + PAUSE_SECONDS
+        log.warning("%s throttles requests, pausing it for %d minutes", key, PAUSE_SECONDS // 60)
         raise
 
 
@@ -62,6 +71,39 @@ def onvista_symbol_for(instrument: Instrument) -> str | None:
     if instrument.isin:
         return SOURCES["onvista"].find_by_isin(instrument.isin)
     return None
+
+
+EODHD_RECHECK_DAYS = 30  # an ISIN EODHD did not know is looked up again after this many days
+
+
+def eodhd_symbol_for(db: Session, instrument: Instrument) -> str | None:
+    """EODHD symbol: remembered, from a crypto symbol, or found by ISIN (one search, remembered right away)."""
+    details = dict(instrument.details or {})
+    if details.get("eodhd_symbol"):
+        return details["eodhd_symbol"]
+    if instrument.price_source == "eodhd" and instrument.price_symbol:
+        return instrument.price_symbol
+    for sym in (details.get("onvista_symbol"), instrument.price_symbol):
+        sym = (sym or "").upper()
+        if sym.startswith("CRYPTO:") and len(sym) > 10:  # onvista CRYPTO:BTCEUR
+            pair = sym.split(":", 1)[1]
+            return f"{pair[:-3]}-{pair[-3:]}.CC@{pair[-3:]}"
+        if instrument.kind == "crypto" and "-" in sym and "." not in sym:  # Yahoo BTC-EUR
+            return f"{sym}.CC@{sym.rsplit('-', 1)[1]}"
+    if not instrument.isin:
+        return None
+    checked = details.get("eodhd_checked")
+    if checked and (date.today() - date.fromisoformat(checked)).days < EODHD_RECHECK_DAYS:
+        return None
+    symbol = SOURCES["eodhd"].find_by_isin(instrument.isin)
+    if symbol:
+        details["eodhd_symbol"] = symbol
+        details.pop("eodhd_checked", None)
+    else:
+        details["eodhd_checked"] = date.today().isoformat()
+    instrument.details = details
+    db.commit()  # keep the lookup even if the price request fails: the free plan counts every call
+    return symbol
 
 
 HISTORY_YEARS = 5  # at least this much history, so positions can be compared even if bought recently
@@ -105,25 +147,43 @@ def sync_instrument(db: Session, instrument: Instrument, full: bool = False) -> 
             raise PriceSourceError("onvista kennt diese ISIN nicht – bitte das Wertpapier über die Suche verknüpfen.")
         instrument.price_symbol = symbol
     start = _start_date(db, instrument, full)
-    source_name = source.name
-    try:
-        points = _history(source.name, instrument.price_symbol, start)
-    except PriceSourceError:
-        # Fallback: onvista by ISIN (or crypto symbol), so one blocked source does not leave gaps.
-        if source.name == "onvista":
-            raise
+    primary = source.name
+
+    # Order: own source, onvista by ISIN, EODHD (if a key is set), and as a last resort the latest onvista quote.
+    def own() -> str | None:
+        return instrument.price_symbol
+
+    def onvista() -> str | None:
+        return instrument.price_symbol if primary == "onvista" else onvista_symbol_for(instrument)
+
+    chain = [(primary, own, False)]
+    if primary != "onvista":
+        chain.append(("onvista", onvista, False))
+    if SOURCES["eodhd"].configured and primary != "eodhd":
+        chain.append(("eodhd", lambda: eodhd_symbol_for(db, instrument), False))
+    chain.append(("onvista", onvista, True))
+    errors: list[PriceSourceError] = []
+    points, source_name = None, primary
+    for name, symbol_of, latest in chain:
         try:
-            fallback = onvista_symbol_for(instrument)
-        except PriceSourceError:
-            fallback = None
-        if not fallback:
-            raise
-        points = _history("onvista", fallback, start)
-        source_name = "onvista"
-        details = dict(instrument.details or {})
-        details["onvista_symbol"] = fallback
-        instrument.details = details
-        log.info("used onvista as fallback for %s", instrument.price_symbol)
+            symbol = symbol_of()
+            if not symbol:
+                continue
+            points = _history(name, symbol, start, latest=latest)
+        except PriceSourceError as exc:
+            errors.append(exc)
+            continue
+        source_name = name
+        if name != primary:
+            details = dict(instrument.details or {})
+            details[f"{name}_symbol"] = symbol
+            instrument.details = details
+            log.info("used %s%s as fallback for %s", name, " quote" if latest else "", instrument.price_symbol)
+        break
+    if points is None:
+        messages = list(dict.fromkeys(str(e) for e in errors)) or ["Keine Kursquelle hat geantwortet."]
+        error_type = RateLimited if any(isinstance(e, RateLimited) for e in errors) else PriceSourceError
+        raise error_type(" · ".join(messages))
     if not points:
         return 0
     has_prices = db.scalar(select(func.count()).select_from(Price).where(Price.instrument_id == instrument.id, Price.source != "manual")) or 0
@@ -158,7 +218,7 @@ def switch_to_onvista(db: Session) -> dict:
     return {"switched": switched, "missing": missing}
 
 
-def sync_all(db: Session) -> dict:
+def sync_all(db: Session, only: set[int] | None = None) -> dict:
     """Update ECB rates and all instruments with an automatic price source. Returns the status."""
     errors: list[dict] = []
     updated = 0
@@ -171,6 +231,8 @@ def sync_all(db: Session) -> dict:
     linked = Instrument.price_symbol.is_not(None) & (Instrument.price_symbol != "")
     by_isin = (Instrument.price_source == "onvista") & Instrument.isin.is_not(None)  # symbol is looked up on the first sync
     instruments = db.scalars(select(Instrument).where(Instrument.price_source != "manual", linked | by_isin)).all()
+    if only is not None:  # a retry: only what failed before (saves calls, e.g. of EODHD's free plan)
+        instruments = [i for i in instruments if i.id in only]
     for instrument in instruments:
         try:
             if sync_instrument(db, instrument):
@@ -179,14 +241,14 @@ def sync_all(db: Session) -> dict:
             db.rollback()
             throttled = throttled or isinstance(exc, RateLimited)
             log.warning("price sync failed for %s: %s", instrument.price_symbol, exc)
-            errors.append({"instrument": instrument.name, "message": str(exc)[:200]})
+            errors.append({"instrument": instrument.name, "instrument_id": instrument.id, "message": str(exc)[:300]})
     cache.bump()
     status = {"finished_at": datetime.now(UTC).isoformat(), "updated": updated, "total": len(instruments), "errors": errors, "throttled": throttled}
     set_state(db, "price_sync", status)
     return status
 
 
-def run_sync_job(make_session: sessionmaker, attempt: int = 0) -> None:
+def run_sync_job(make_session: sessionmaker, attempt: int = 0, only: set[int] | None = None) -> None:
     if not _running.acquire(blocking=False):
         log.info("price sync already running")
         return
@@ -194,12 +256,13 @@ def run_sync_job(make_session: sessionmaker, attempt: int = 0) -> None:
     try:
         with make_session() as db:
             set_state(db, "price_sync", {**get_state(db, "price_sync"), "running": True})
-            status = sync_all(db)
+            status = sync_all(db, only)
             if status.get("throttled") and attempt < RETRIES:
                 # try once more after the break instead of waiting for the next scheduled run
                 retry_at = datetime.now(UTC) + timedelta(seconds=PAUSE_SECONDS + 60)
                 set_state(db, "price_sync", {**status, "retry_at": retry_at.isoformat()})
-                timer = threading.Timer(PAUSE_SECONDS + 60, run_sync_job, args=(make_session, attempt + 1))
+                failed = {e["instrument_id"] for e in status["errors"] if e.get("instrument_id")}
+                timer = threading.Timer(PAUSE_SECONDS + 60, run_sync_job, args=(make_session, attempt + 1, failed))
                 timer.daemon = True
                 timer.start()
     except Exception:  # noqa: BLE001

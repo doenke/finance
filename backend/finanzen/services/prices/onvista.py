@@ -132,23 +132,37 @@ class OnvistaSource:
                 return r.symbol
         return None
 
-    def history(self, symbol: str, start: date, end: date) -> list[PricePoint]:
-        kind, ident, notation = parse_symbol(symbol)
-        snapshot = None
+    def _notation(self, kind: str, ident: str, symbol: str, notation: int | None) -> tuple[int, dict | None]:
         if notation is None:
             notation = self._notations.get(symbol)
-        if notation is None:
+        if notation is not None:
+            return notation, None
+        snapshot = self._get(f"/instruments/{kind}/{ident}/snapshot")
+        picked = pick_notation(snapshot)
+        if picked is None:
+            raise PriceSourceError("onvista hat für dieses Wertpapier keinen Handelsplatz.")
+        self._notations[symbol] = picked[0]
+        return picked[0], snapshot
+
+    def latest(self, symbol: str, start: date, end: date) -> list[PricePoint]:
+        """Latest and previous price from the snapshot (works while the history is throttled)."""
+        kind, ident, notation = parse_symbol(symbol)
+        notation, snapshot = self._notation(kind, ident, symbol, notation)
+        if snapshot is None:
             snapshot = self._get(f"/instruments/{kind}/{ident}/snapshot")
-            picked = pick_notation(snapshot)
-            if picked is None:
-                raise PriceSourceError("onvista hat für dieses Wertpapier keinen Handelsplatz.")
-            notation = self._notations[symbol] = picked[0]
+        return [p for p in quote_points(snapshot, notation) if start <= p.date <= end]
+
+    def history(self, symbol: str, start: date, end: date, quote_fallback: bool = True) -> list[PricePoint]:
+        kind, ident, notation = parse_symbol(symbol)
+        notation, snapshot = self._notation(kind, ident, symbol, notation)
         try:
             data = self._get(
                 f"/instruments/{kind}/{ident}/eod_history",
                 {"idNotation": notation, "range": "MAX", "startDate": start.isoformat()},
             )
         except RateLimited:
+            if not quote_fallback:
+                raise
             # The history is throttled more strictly than the quote: keep at least the latest prices.
             if snapshot is None:
                 snapshot = self._get(f"/instruments/{kind}/{ident}/snapshot")

@@ -17,6 +17,7 @@
     errors?: { instrument: string; message: string }[];
     throttled?: boolean;
     retry_at?: string;
+    eodhd?: boolean;
     schedule: string;
   }
 
@@ -317,7 +318,8 @@
     <h2>Kurse</h2>
     <p class="muted small">
       Kurse kommen täglich automatisch von onvista oder Yahoo Finance – je nachdem, was beim Wertpapier eingestellt ist –, Wechselkurse von der EZB
-      (Zeitplan <code>{sync?.schedule}</code>, Europe/Berlin). Klappt Yahoo nicht, springt onvista über die ISIN ein. Bremst onvista den Kursverlauf, nimmt Finanzen den aktuellen Kurs.
+      (Zeitplan <code>{sync?.schedule}</code>, Europe/Berlin). Klappt Yahoo nicht, springt onvista über die ISIN ein{#if sync?.eodhd}, danach EODHD{/if}. Bremst onvista den Kursverlauf, nimmt Finanzen zur Not den aktuellen Kurs.
+      {#if sync}{sync.eodhd ? 'Ersatzquelle EODHD ist eingerichtet.' : 'Ersatzquelle EODHD: nicht eingerichtet (EODHD_API_TOKEN in der .env).'}{/if}
     </p>
     {#if finished}
       <p class="small">
@@ -335,7 +337,7 @@
     {#if sync?.throttled}
       <p class="muted small">
         Eine Kursquelle hat zu viele Anfragen gemeldet. Finanzen fragt dort eine Stunde lang nicht mehr an{#if sync.retry_at}{' '}und versucht es um {new Date(sync.retry_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr noch einmal{/if}.
-        Bei onvista kommt bis dahin wenigstens der aktuelle Kurs.
+        {sync.eodhd ? 'Bis dahin springt EODHD ein.' : 'Bei onvista kommt bis dahin wenigstens der aktuelle Kurs.'}
       </p>
     {/if}
     <div class="row">

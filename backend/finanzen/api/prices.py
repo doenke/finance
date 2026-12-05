@@ -28,13 +28,13 @@ class SearchOut(BaseModel):
 
 @router.get("/sources")
 def sources() -> list[dict[str, str]]:
-    return [{"key": "manual", "label": "manuell"}] + [{"key": k, "label": s.label} for k, s in SOURCES.items()]
+    return [{"key": "manual", "label": "manuell"}] + [{"key": k, "label": s.label} for k, s in SOURCES.items() if getattr(s, "selectable", True)]
 
 
 @router.get("/search", response_model=list[SearchOut])
 def search(q: str, source: str = "onvista") -> list[SearchOut]:
     adapter = SOURCES.get(source)
-    if adapter is None:
+    if adapter is None or not getattr(adapter, "selectable", True):
         raise HTTPException(404, "Unbekannte Kursquelle")
     if len(q.strip()) < 2:
         return []
@@ -48,7 +48,7 @@ def search(q: str, source: str = "onvista") -> list[SearchOut]:
 def status(request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
     state = get_state(db, "price_sync")
     settings = request.app.state.settings
-    return {**state, "schedule": settings.price_sync_schedule, "stale_days": settings.price_stale_days}
+    return {**state, "schedule": settings.price_sync_schedule, "stale_days": settings.price_stale_days, "eodhd": SOURCES["eodhd"].configured}
 
 
 @router.post("/sync", status_code=202)
