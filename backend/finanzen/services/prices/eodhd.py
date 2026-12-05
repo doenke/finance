@@ -1,4 +1,4 @@
-"""EODHD (eodhd.com, API key in EODHD_API_TOKEN). Only a fallback when onvista or Yahoo refuse.
+"""EODHD (eodhd.com, API key in EODHD_API_TOKEN). Its place in the chain is set by the user.
 
 Symbols have the form "CODE.EXCHANGE@CURRENCY" (e.g. "VWCE.XETRA@EUR", "DE0009771980.EUFUND@EUR",
 "BTC-EUR.CC@EUR"): the end-of-day endpoint does not tell the currency, the search does.

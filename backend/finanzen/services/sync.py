@@ -34,7 +34,7 @@ STEPS = {
 STEP_HINTS = {
     "onvista": "Kursverlauf, Wertpapier per ISIN gesucht",
     "yahoo": "nur mit Yahoo-Symbol am Wertpapier",
-    "eodhd": "Ersatzquelle, braucht EODHD_API_TOKEN",
+    "eodhd": "braucht EODHD_API_TOKEN, 20 Abrufe am Tag kostenlos",
     "onvista_quote": "nur der letzte und vorletzte Kurs",
 }
 DEFAULT_CHAIN = ["onvista", "yahoo", "eodhd", "onvista_quote"]

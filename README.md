@@ -156,10 +156,13 @@ gewinnt. Am Wertpapier kannst du stattdessen genau eine Quelle festlegen,
 dann fragt Finanzen nur diese – oder du pflegst die Kurse von Hand.
 Meldet eine Quelle „zu viele Anfragen“, lässt Finanzen sie eine Stunde in
 Ruhe und versucht es dann für die fehlenden Wertpapiere von selbst noch
-einmal. **EODHD** ist eine Ersatzquelle für solche Tage: Hol dir auf
-eodhd.com einen Schlüssel – der kostenlose mit 20 Abrufen am Tag reicht für
-ein normales Depot – und trag ihn als `EODHD_API_TOKEN` in die `.env` ein.
-Finanzen findet das Wertpapier dort über die ISIN und merkt es sich.
+einmal. **EODHD** ist eine Quelle mit eigenem Schlüssel und darum
+verlässlicher als die freien Quellen: Hol dir auf eodhd.com einen Schlüssel –
+der kostenlose mit 20 Abrufen am Tag reicht für ein normales Depot –, trag
+ihn als `EODHD_API_TOKEN` in die `.env` ein und schieb EODHD in der
+Reihenfolge nach vorn, wenn du es zuerst fragen willst. Finanzen findet das
+Wertpapier dort über die ISIN und merkt es sich. Sind die Abrufe des Tages
+aufgebraucht, geht es mit der nächsten Quelle weiter.
 In den Einstellungen siehst du außerdem für jedes Wertpapier, woher der letzte
 Kurs kam und was jede Quelle beim letzten Versuch gemeldet hat – etwa „zu
 viele Anfragen“ bei onvista und „Kurse bis 04.12.“ bei EODHD. Auf der Seite
