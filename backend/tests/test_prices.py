@@ -251,3 +251,41 @@ def test_onvista_symbol_looked_up_by_isin(client, monkeypatch):
     with client.app.state.sessionmaker() as db:
         status = sync_all(db)
     assert status["total"] == 2 and [e["instrument"] for e in status["errors"] if e["instrument"] != "EZB-Wechselkurse"] == ["Unbekannt"]
+
+
+def test_onvista_throttled_history_uses_quote(client, monkeypatch):
+    """eod_history answers 429: the latest prices come from the snapshot, and the source is paused after a full refusal."""
+    from finanzen.services import sync
+    from finanzen.services.prices import RateLimited, onvista
+
+    onvista.MIN_INTERVAL = 0
+    snapshot = {
+        **ONVISTA_SNAPSHOT,
+        "quoteList": {"list": [{"market": {"codeExchange": "GER", "idNotation": 18271340}, "isoCurrency": "EUR", "last": 151.2, "datetimeLast": "2026-12-04T16:35:00.000+00:00", "previousLast": 150.9, "datetimePreviousLast": "2026-12-03T16:35:00.000+00:00"}]},
+    }
+    calls = []
+    refuse_all = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path.endswith("/eod_history") or refuse_all:
+            return httpx.Response(429, json={"errorMessage": "Too many requests", "statusCode": 429})
+        return httpx.Response(200, json=snapshot)
+
+    src = onvista.OnvistaSource(transport=httpx.MockTransport(handler))
+    points = src.history("FUND:16353294", date(2026, 11, 1), date(2026, 12, 5))
+    assert [(p.date, p.close) for p in points] == [(date(2026, 12, 3), D("150.900000")), (date(2026, 12, 4), D("151.200000"))]
+    assert calls.count("/api/v1/instruments/FUND/16353294/snapshot") == 1  # the venue is remembered
+    src.history("FUND:16353294", date(2026, 11, 1), date(2026, 12, 5))
+    assert calls.count("/api/v1/instruments/FUND/16353294/snapshot") == 2  # only for the quote
+
+    refuse_all = True
+    monkeypatch.setitem(prices_pkg.SOURCES, "onvista", src)
+    monkeypatch.setattr(sync, "_paused", {})
+    before = len(calls)
+    with pytest.raises(RateLimited):
+        sync._history("onvista", "FUND:16353294", date(2026, 11, 1))
+    asked = len(calls) - before
+    with pytest.raises(RateLimited, match="Pause"):
+        sync._history("onvista", "FUND:16353294", date(2026, 11, 1))
+    assert len(calls) - before == asked  # paused: no further request

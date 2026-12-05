@@ -152,6 +152,9 @@ Edelmetalle kennt und gleich einen Euro-Handelsplatz (Xetra, Tradegate, …)
 wählt. Yahoo Finance gibt es weiter als Alternative (z. B. `EUNL.DE`); blockiert
 Yahoo, springt onvista über die ISIN automatisch ein. Unter **Einstellungen**
 stellst du alle bisherigen Yahoo-Wertpapiere mit einem Klick auf onvista um.
+Meldet eine Quelle „zu viele Anfragen“, lässt Finanzen sie eine Stunde in
+Ruhe und versucht es dann von selbst noch einmal; bremst onvista nur den
+Kursverlauf, kommt trotzdem der aktuelle Kurs.
 Die Historie ab dem ersten Kauf wird sofort geladen, danach kommt jeden
 Werktag um 23:30 Uhr der Schlusskurs dazu. Kurse, die älter als drei
 Handelstage sind, werden als „veraltet“ markiert.

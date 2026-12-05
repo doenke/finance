@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from .base import PricePoint, PriceSourceError, SearchResult
+from .base import PricePoint, PriceSourceError, RateLimited, SearchResult
 
 log = logging.getLogger("finanzen.prices.onvista")
 
@@ -22,7 +22,7 @@ USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Ge
 VENUES = ["GER", "GAT", "FRA", "TRO", "STU", "LSX", "@DE", "MUN", "BER", "DUS", "HAM", "QUO"]
 BERLIN = ZoneInfo("Europe/Berlin")
 INSTRUMENT_TYPES = {"STOCK", "FUND", "BOND", "CRYPTO", "PRECIOUS_METAL", "INDEX", "CURRENCY", "DERIVATIVE", "CERTIFICATE"}
-MIN_INTERVAL = 0.4  # be polite: at most ~2.5 requests per second
+MIN_INTERVAL = 1.0  # be polite: at most one request per second
 
 
 def parse_symbol(symbol: str) -> tuple[str, str, int | None]:
@@ -82,6 +82,7 @@ class OnvistaSource:
         self._client: httpx.Client | None = None
         self._lock = threading.Lock()
         self._last = 0.0
+        self._notations: dict[str, int] = {}  # symbol -> picked venue, so the snapshot is asked once per run
 
     def _get(self, path: str, params: dict | None = None) -> dict:
         with self._lock:
@@ -97,7 +98,7 @@ class OnvistaSource:
             finally:
                 self._last = time.monotonic()
         if res.status_code == 429:
-            raise PriceSourceError("onvista verweigert gerade den Zugriff (zu viele Anfragen).")
+            raise RateLimited("onvista verweigert gerade den Zugriff (zu viele Anfragen).")
         try:
             data = res.json()
         except ValueError as exc:
@@ -133,13 +134,54 @@ class OnvistaSource:
 
     def history(self, symbol: str, start: date, end: date) -> list[PricePoint]:
         kind, ident, notation = parse_symbol(symbol)
+        snapshot = None
         if notation is None:
-            picked = pick_notation(self._get(f"/instruments/{kind}/{ident}/snapshot"))
+            notation = self._notations.get(symbol)
+        if notation is None:
+            snapshot = self._get(f"/instruments/{kind}/{ident}/snapshot")
+            picked = pick_notation(snapshot)
             if picked is None:
                 raise PriceSourceError("onvista hat für dieses Wertpapier keinen Handelsplatz.")
-            notation = picked[0]
-        data = self._get(
-            f"/instruments/{kind}/{ident}/eod_history",
-            {"idNotation": notation, "range": "MAX", "startDate": start.isoformat()},
-        )
+            notation = self._notations[symbol] = picked[0]
+        try:
+            data = self._get(
+                f"/instruments/{kind}/{ident}/eod_history",
+                {"idNotation": notation, "range": "MAX", "startDate": start.isoformat()},
+            )
+        except RateLimited:
+            # The history is throttled more strictly than the quote: keep at least the latest prices.
+            if snapshot is None:
+                snapshot = self._get(f"/instruments/{kind}/{ident}/snapshot")
+            points = [p for p in quote_points(snapshot, notation) if start <= p.date <= end]
+            if not points:
+                raise
+            log.info("onvista history throttled, used the current quote for %s", symbol)
+            return points
         return [p for p in parse_history(data) if start <= p.date <= end]
+
+
+def _day(value: str | None) -> date | None:
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(BERLIN).date() if value else None
+    except ValueError:
+        return None
+
+
+def quote_points(snapshot: dict, notation: int) -> list[PricePoint]:
+    """Latest and previous price of a venue from the snapshot (fallback while the history is throttled)."""
+    quotes = [q for q in (snapshot.get("quoteList") or {}).get("list") or [] if (q.get("market") or {}).get("idNotation") == notation]
+    quote = quotes[0] if quotes else snapshot.get("quote") or {}
+    currency = (quote.get("isoCurrency") or "EUR").upper()
+    factor = Decimal("1")
+    if currency == "GBX":
+        currency, factor = "GBP", Decimal("0.01")
+    out: dict[date, PricePoint] = {}
+    for value_key, time_key in (("previousLast", "datetimePreviousLast"), ("last", "datetimeLast")):
+        day, value = _day(quote.get(time_key)), quote.get(value_key)
+        if day is None or value is None:
+            continue
+        try:
+            out[day] = PricePoint(day, (Decimal(str(value)) * factor).quantize(Decimal("0.000001")), currency)
+        except InvalidOperation:
+            continue
+    return [out[d] for d in sorted(out)]

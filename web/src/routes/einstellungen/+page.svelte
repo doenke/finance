@@ -15,6 +15,8 @@
     updated?: number;
     total?: number;
     errors?: { instrument: string; message: string }[];
+    throttled?: boolean;
+    retry_at?: string;
     schedule: string;
   }
 
@@ -315,7 +317,7 @@
     <h2>Kurse</h2>
     <p class="muted small">
       Kurse kommen täglich automatisch von onvista oder Yahoo Finance – je nachdem, was beim Wertpapier eingestellt ist –, Wechselkurse von der EZB
-      (Zeitplan <code>{sync?.schedule}</code>, Europe/Berlin). Klappt Yahoo nicht, springt onvista über die ISIN ein.
+      (Zeitplan <code>{sync?.schedule}</code>, Europe/Berlin). Klappt Yahoo nicht, springt onvista über die ISIN ein. Bremst onvista den Kursverlauf, nimmt Finanzen den aktuellen Kurs.
     </p>
     {#if finished}
       <p class="small">
@@ -329,6 +331,12 @@
       <ul class="errors small">
         {#each sync.errors as e (e.instrument)}<li><strong>{e.instrument}:</strong> {e.message}</li>{/each}
       </ul>
+    {/if}
+    {#if sync?.throttled}
+      <p class="muted small">
+        Eine Kursquelle hat zu viele Anfragen gemeldet. Finanzen fragt dort eine Stunde lang nicht mehr an{#if sync.retry_at}{' '}und versucht es um {new Date(sync.retry_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr noch einmal{/if}.
+        Bei onvista kommt bis dahin wenigstens der aktuelle Kurs.
+      </p>
     {/if}
     <div class="row">
       <button class="btn" onclick={startSync} disabled={starting}>{starting ? 'Läuft …' : 'Alle Kurse jetzt aktualisieren'}</button>

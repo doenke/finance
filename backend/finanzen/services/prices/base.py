@@ -10,6 +10,10 @@ class PriceSourceError(Exception):
     pass
 
 
+class RateLimited(PriceSourceError):
+    """The source refuses requests for now (HTTP 429). Callers should not ask it again soon."""
+
+
 @dataclass
 class PricePoint:
     date: date
