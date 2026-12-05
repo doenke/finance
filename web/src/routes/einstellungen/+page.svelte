@@ -314,7 +314,7 @@
     <p class="muted small">
       Kurse kommen täglich automatisch – bei Wertpapieren mit „Automatisch“ aus den Quellen unten, in der Reihenfolge, die du festlegst, sonst aus der Quelle, die am Wertpapier gewählt ist; Wechselkurse von der EZB
       (Zeitplan <code>{sync?.schedule}</code>, Europe/Berlin).
-      {#if sync}{sync.eodhd ? 'Ersatzquelle EODHD ist eingerichtet.' : 'Ersatzquelle EODHD: nicht eingerichtet (EODHD_API_TOKEN in der .env).'}{/if}
+      {#if sync}{sync.eodhd ? 'EODHD ist eingerichtet.' : 'EODHD: nicht eingerichtet (EODHD_API_TOKEN in der .env).'}{/if}
     </p>
     {#if finished}
       <p class="small">

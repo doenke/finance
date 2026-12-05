@@ -41,7 +41,7 @@ class Settings:
     backup_keep_days: int = 30
     secrets_key: str = ""
     fints_product_id: str = ""
-    eodhd_api_token: str = ""  # fallback price source
+    eodhd_api_token: str = ""  # optional price source (EODHD)
     fints_sync_schedule: str = "15 5 * * *"
     smtp_host: str = ""
     smtp_port: int = 587
