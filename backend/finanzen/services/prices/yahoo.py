@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from .base import PricePoint, PriceSourceError, SearchResult
+from .base import PricePoint, PriceSourceError, RateLimited, SearchResult
 
 log = logging.getLogger("finanzen.prices.yahoo")
 
@@ -48,7 +48,7 @@ class YahooSource:
         res = client.get(f"{HOSTS[1]}/v1/test/getcrumb")
         crumb = res.text.strip()
         if res.status_code != 200 or not crumb or " " in crumb:
-            raise PriceSourceError("Yahoo verweigert gerade den Zugriff (zu viele Anfragen).")
+            raise RateLimited("Yahoo verweigert gerade den Zugriff (zu viele Anfragen).")
         self._crumb = crumb
 
     def _get(self, path: str, params: dict) -> dict:
@@ -70,6 +70,8 @@ class YahooSource:
                         return res.json()
                     if res.status_code == 404:
                         raise PriceSourceError("Symbol bei Yahoo nicht gefunden.")
+                if last_status == 429 and attempt > 0:
+                    break  # still refused after a new crumb: asking again only makes it worse
                 if last_status in (401, 403, 429) and attempt == 0:
                     try:
                         self._refresh_crumb()
@@ -77,7 +79,7 @@ class YahooSource:
                         pass
                 time.sleep(1.5 * (attempt + 1))
             if last_status == 429:
-                raise PriceSourceError("Yahoo verweigert gerade den Zugriff (zu viele Anfragen).")
+                raise RateLimited("Yahoo verweigert gerade den Zugriff (zu viele Anfragen).")
             raise PriceSourceError(f"Yahoo antwortet nicht wie erwartet ({last_status or 'keine Verbindung'}).")
 
     def search(self, query: str) -> list[SearchResult]:

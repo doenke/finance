@@ -152,6 +152,14 @@ Edelmetalle kennt und gleich einen Euro-Handelsplatz (Xetra, Tradegate, …)
 wählt. Yahoo Finance gibt es weiter als Alternative (z. B. `EUNL.DE`); blockiert
 Yahoo, springt onvista über die ISIN automatisch ein. Unter **Einstellungen**
 stellst du alle bisherigen Yahoo-Wertpapiere mit einem Klick auf onvista um.
+Meldet eine Quelle „zu viele Anfragen“, lässt Finanzen sie eine Stunde in
+Ruhe und versucht es dann für die fehlenden Wertpapiere von selbst noch
+einmal. Für solche Tage kannst du **EODHD** als Ersatzquelle eintragen: Hol
+dir auf eodhd.com einen Schlüssel – der kostenlose mit 20 Abrufen am Tag
+reicht für ein normales Depot – und trag ihn als `EODHD_API_TOKEN` in die
+`.env` ein. Finanzen findet das Wertpapier dort über die ISIN, merkt es sich
+und fragt EODHD nur, wenn onvista und Yahoo blocken. Klappt auch das nicht,
+kommt bei onvista wenigstens der aktuelle Kurs.
 Die Historie ab dem ersten Kauf wird sofort geladen, danach kommt jeden
 Werktag um 23:30 Uhr der Schlusskurs dazu. Kurse, die älter als drei
 Handelstage sind, werden als „veraltet“ markiert.
