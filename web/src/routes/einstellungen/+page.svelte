@@ -156,14 +156,6 @@
     sync = await api.get<SyncStatus>('/api/prices/status');
   }
 
-  let switchInfo = $state('');
-  async function switchOnvista() {
-    if (!confirm('Alle Wertpapiere, die bisher Kurse von Yahoo bekommen, auf onvista umstellen? Wertpapiere ohne ISIN bleiben bei Yahoo.')) return;
-    const res = await api.post<{ switched: number; missing: string[] }>('/api/prices/switch-to-onvista');
-    switchInfo = `${res.switched} umgestellt${res.missing.length ? ` – nicht gefunden: ${res.missing.join(', ')}` : ''}. Die Kurse werden jetzt neu geladen.`;
-    setTimeout(loadSync, 5000);
-  }
-
   async function startSync() {
     starting = true;
     await api.post('/api/prices/sync');
@@ -320,7 +312,7 @@
   <section class="card stack">
     <h2>Kurse</h2>
     <p class="muted small">
-      Kurse kommen täglich automatisch aus den Quellen unten, in der Reihenfolge, die du festlegst; Wechselkurse von der EZB
+      Kurse kommen täglich automatisch – bei Wertpapieren mit „Automatisch“ aus den Quellen unten, in der Reihenfolge, die du festlegst, sonst aus der Quelle, die am Wertpapier gewählt ist; Wechselkurse von der EZB
       (Zeitplan <code>{sync?.schedule}</code>, Europe/Berlin).
       {#if sync}{sync.eodhd ? 'Ersatzquelle EODHD ist eingerichtet.' : 'Ersatzquelle EODHD: nicht eingerichtet (EODHD_API_TOKEN in der .env).'}{/if}
     </p>
@@ -345,9 +337,7 @@
     {/if}
     <div class="row">
       <button class="btn" onclick={startSync} disabled={starting}>{starting ? 'Läuft …' : 'Alle Kurse jetzt aktualisieren'}</button>
-      <button class="btn" onclick={switchOnvista}>Yahoo-Wertpapiere auf onvista umstellen</button>
     </div>
-    {#if switchInfo}<p class="small">{switchInfo}</p>{/if}
     <PriceSources reload={sourcesReload} />
   </section>
   <section class="card stack">

@@ -37,7 +37,7 @@ def test_bsdex_import(client):
     assert res["trades"] == 3 and res["cash"] == 6
     pos = client.get(f"/api/accounts/{depot['id']}/positions").json()[0]
     assert D(pos["quantity"]) == D("0.41840447")
-    assert pos["instrument"]["price_symbol"] == "BTC-EUR"
+    assert pos["instrument"]["price_source"] == "auto" and pos["instrument"]["details"]["yahoo_symbol"] == "BTC-EUR"
     assert D(pos["cost"]) == D("35000.00") - D("0.01")  # 3 orders incl. fees
     euro = client.get(f"/api/accounts/{res['settlement_id']}").json()
     assert euro["kind"] == "verrechnung"

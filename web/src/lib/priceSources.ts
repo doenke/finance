@@ -30,7 +30,8 @@ export const SOURCE_LABELS: Record<string, string> = {
   yahoo: 'Yahoo',
   eodhd: 'EODHD',
   onvista_quote: 'onvista, aktueller Kurs',
-  manual: 'manuell'
+  manual: 'von Hand',
+  auto: 'automatisch'
 };
 
 export const sourceLabel = (s: string | null | undefined) => (s ? (SOURCE_LABELS[s] ?? s) : '–');
@@ -44,10 +45,9 @@ export const STATUS_LABELS: Record<Fetch['status'], string> = {
   no_symbol: 'kein Symbol'
 };
 
-// Real sources as columns (the step "own" is one of them).
+// All sources as columns: the active ones in their order, then the switched-off ones.
 export function columns(chain: Chain): string[] {
-  const order = chain.order.filter((k) => k !== 'own');
-  return [...order, ...['onvista', 'yahoo', 'eodhd', 'onvista_quote'].filter((k) => !order.includes(k))];
+  return [...chain.order, ...['onvista', 'yahoo', 'eodhd', 'onvista_quote'].filter((k) => !chain.order.includes(k))];
 }
 
 export function when(iso: string | null | undefined): string {

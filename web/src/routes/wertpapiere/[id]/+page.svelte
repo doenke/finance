@@ -6,8 +6,8 @@
   import Icon from '#lib/Icon.svelte';
   import { loadMeta, meta } from '#lib/meta.svelte.ts';
   import Money from '#lib/Money.svelte';
-  import SymbolSearch from '#lib/SymbolSearch.svelte';
-  import { columns, shortDate, sourceLabel, STATUS_LABELS, when, type Chain, type Fetch } from '#lib/priceSources.ts';
+  import PriceSourceField from '#lib/PriceSourceField.svelte';
+  import { shortDate, sourceLabel, STATUS_LABELS, when, type Chain, type Fetch } from '#lib/priceSources.ts';
 
   let instrument = $state<Instrument | null>(null);
   let prices = $state<PriceRow[]>([]);
@@ -62,10 +62,11 @@
     error = '';
     saved = false;
     try {
-      const symbolChanged = form.price_symbol !== instrument.price_symbol || form.price_source !== instrument.price_source;
+      const key = (i: Instrument) => JSON.stringify([i.price_source, i.price_symbol, i.isin, i.details?.yahoo_symbol]);
+      const symbolChanged = key(form) !== key(instrument);
       instrument = await api.put<Instrument>(`/api/instruments/${instrument.id}`, form);
       saved = true;
-      if (symbolChanged && instrument.price_source !== 'manual' && instrument.price_symbol) await syncPrices(true);
+      if (symbolChanged && instrument.price_source !== 'manual') await syncPrices(true);
     } catch (e) {
       error = (e as Error).message;
     }
@@ -118,20 +119,7 @@
             {#each meta.value?.units ?? [] as u (u.key)}<option value={u.key}>{u.label}</option>{/each}
           </select>
         </label>
-        <label>
-          Kursquelle
-          <select bind:value={form.price_source}>
-            <option value="onvista">onvista</option>
-            <option value="yahoo">Yahoo Finance</option>
-            <option value="manual">manuell</option>
-          </select>
-        </label>
-        {#if form.price_source !== 'manual'}
-          <div class="field wide">
-            <span class="field-label">{form.price_source === 'onvista' ? 'onvista-Wertpapier' : 'Yahoo-Symbol'}</span>
-            <SymbolSearch source={form.price_source} bind:symbol={form.price_symbol} query={form.isin || form.name} />
-          </div>
-        {/if}
+        <PriceSourceField bind:source={form.price_source} bind:symbol={form.price_symbol} bind:details={form.details} query={form.isin || form.name} />
         {#if form.kind === 'metal'}
           <label>Feingehalt <DecimalInput bind:value={form.details.fineness} placeholder="0,9999" /></label>
           <label>
@@ -153,7 +141,7 @@
       <div class="row head">
         <h2>Kurse</h2>
         <div class="row">
-          {#if instrument.price_source !== 'manual' && instrument.price_symbol}
+          {#if instrument.price_source !== 'manual'}
             <button class="btn" onclick={() => syncPrices(false)} disabled={syncing}>{syncing ? 'Lädt …' : 'Kurse jetzt laden'}</button>
           {/if}
           <button class="btn" onclick={() => (priceForm = { date: today(), close: '' })}><Icon name="plus" size={18} /> Kurs</button>
@@ -165,14 +153,16 @@
       {/if}
       {#if instrument.price_source !== 'manual' && sources}
         <div class="sources">
-          <span class="field-label">Kursquellen in dieser Reihenfolge (<a href="/einstellungen#daten">ändern</a>)</span>
+          <span class="field-label">
+            {#if instrument.price_source === 'auto'}Automatisch: Kursquellen in der Reihenfolge aus den <a href="/einstellungen#daten">Einstellungen</a>{:else}Nur diese Kursquelle (oben änderbar){/if}
+          </span>
           <table>
             <tbody>
-              {#each columns(sources).filter((c) => sources!.order.includes(c) || (c === instrument!.price_source && sources!.order.includes('own'))) as c (c)}
+              {#each instrument.price_source === 'auto' ? sources.order : [instrument.price_source] as c (c)}
                 {@const f = sources.fetches[c]}
                 <tr>
                   <td>
-                    {sourceLabel(c)}{#if c === instrument.price_source}<span class="muted small block">beim Wertpapier eingestellt</span>{/if}
+                    {sourceLabel(c)}
                   </td>
                   <td class="muted small">{f?.symbol ?? ''}</td>
                   <td class="small">

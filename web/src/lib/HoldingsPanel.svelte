@@ -6,7 +6,7 @@
   import Icon from './Icon.svelte';
   import { label, meta } from './meta.svelte.ts';
   import Money from './Money.svelte';
-  import SymbolSearch from './SymbolSearch.svelte';
+  import PriceSourceField from './PriceSourceField.svelte';
 
   let { accountId, accountKind, onchange = () => {} }: { accountId: number; accountKind: string; onchange?: () => void } = $props();
 
@@ -16,7 +16,7 @@
   let trades = $state<Trade[]>([]);
   let instruments = $state<Instrument[]>([]);
   let form = $state<null | { id: number | null; date: string; type: string; instrument_id: number | null; quantity: string; price: string; amount: string; fees: string; taxes: string; note: string }>(null);
-  let newInstrument = $state<null | { kind: string; name: string; isin: string; symbol: string; unit: string; price_source: string; price_symbol: string }>(null);
+  let newInstrument = $state<null | { kind: string; name: string; isin: string; symbol: string; unit: string; price_source: string; price_symbol: string | null; details: Record<string, any> }>(null);
   let error = $state('');
   let showAll = $state(false);
 
@@ -47,7 +47,7 @@
 
   function startNewInstrument() {
     const kind = defaultInstrumentKind[accountKind] ?? 'etf';
-    newInstrument = { kind, name: '', isin: '', symbol: '', unit: kind === 'metal' ? 'g' : 'piece', price_source: kind === 'stak' ? 'manual' : 'onvista', price_symbol: '' };
+    newInstrument = { kind, name: '', isin: '', symbol: '', unit: kind === 'metal' ? 'g' : 'piece', price_source: kind === 'stak' ? 'manual' : 'auto', price_symbol: '', details: {} };
   }
 
   async function saveInstrument() {
@@ -55,7 +55,7 @@
     error = '';
     try {
       const body: Record<string, any> = { ...newInstrument };
-      if (newInstrument.kind === 'metal') body.details = { price_unit: 'oz', fineness: '0.9999' };
+      if (newInstrument.kind === 'metal') body.details = { ...newInstrument.details, price_unit: 'oz', fineness: '0.9999' };
       const created = await api.post<Instrument>('/api/instruments', body);
       instruments = [...instruments, created];
       form.instrument_id = created.id;
@@ -186,27 +186,17 @@
             {#each meta.value?.units ?? [] as u (u.key)}<option value={u.key}>{u.label}</option>{/each}
           </select>
         </label>
-        <label>
-          Kursquelle
-          <select bind:value={newInstrument.price_source}>
-            <option value="onvista">onvista</option>
-            <option value="yahoo">Yahoo Finance</option>
-            <option value="manual">manuell</option>
-          </select>
-        </label>
-        {#if newInstrument.price_source !== 'manual'}
-          <div class="wide2 field">
-            <span class="field-label">{newInstrument.price_source === 'onvista' ? 'onvista-Wertpapier' : 'Yahoo-Symbol'}</span>
-            <SymbolSearch
-              source={newInstrument.price_source}
-              bind:symbol={newInstrument.price_symbol}
-              query={newInstrument.isin || newInstrument.name}
-              onpick={(r) => {
-                if (newInstrument && !newInstrument.name) newInstrument.name = r.name;
-              }}
-            />
-          </div>
-        {/if}
+        <PriceSourceField
+          bind:source={newInstrument.price_source}
+          bind:symbol={newInstrument.price_symbol}
+          bind:details={newInstrument.details}
+          query={newInstrument.isin || newInstrument.name}
+          onpick={(r, src) => {
+            if (!newInstrument) return;
+            if (!newInstrument.name) newInstrument.name = r.name;
+            if (src === 'onvista' && !newInstrument.isin && /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(r.exchange)) newInstrument.isin = r.exchange;
+          }}
+        />
         <div class="row wide">
           <button type="button" class="btn primary" onclick={saveInstrument} disabled={!newInstrument.name}>Wertpapier anlegen</button>
           <button type="button" class="btn" onclick={() => (newInstrument = null)}>Abbrechen</button>
@@ -321,14 +311,6 @@
   }
   .wide2 {
     grid-column: span 2;
-  }
-  .field {
-    display: grid;
-    gap: 4px;
-  }
-  .field-label {
-    font-size: 0.9rem;
-    color: var(--muted);
   }
   .nowrap {
     flex-wrap: nowrap;

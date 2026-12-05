@@ -185,9 +185,8 @@ def _instrument_for(db: Session, row: dict, cache: dict) -> Instrument | None:
             wkn=row["wkn"] or None,
             symbol=row["symbol"] or None,
             currency="EUR",
-            price_source="yahoo" if row["symbol"] else "manual",
-            price_symbol=row["symbol"] or None,
-            details={},
+            price_source="auto" if row["symbol"] or row["isin"] else "manual",
+            details={"yahoo_symbol": row["symbol"]} if row["symbol"] else {},
         )
         db.add(instrument)
         db.flush()
@@ -283,9 +282,8 @@ def _crypto_instrument(db: Session, coin: str, symbol: str) -> Instrument:
             name=coin,
             symbol=symbol,
             currency="EUR",
-            price_source="yahoo" if yahoo else "manual",
-            price_symbol=yahoo,
-            details={},
+            price_source="auto" if yahoo else "manual",
+            details={"yahoo_symbol": yahoo} if yahoo else {},
         )
         db.add(instrument)
         db.flush()
@@ -361,7 +359,7 @@ def bsdex_commit(data: BsdexImportIn, request: Request, db: Session = Depends(ge
         from ..services.sync import sync_instrument_in_background
 
         for instrument in new_instruments:
-            if instrument.price_symbol:
+            if instrument.price_source != "manual":
                 sync_instrument_in_background(request.app.state.sessionmaker, instrument.id)
     return {"batch_id": batch.id, "imported": trades + cash, "trades": trades, "cash": cash, "settlement_id": settlement.id if settlement else None, "skipped": result["summary"]["skipped"] + result["summary"]["duplicate"]}
 

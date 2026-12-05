@@ -16,7 +16,7 @@ Entscheidungen dort mitpflegen.
   Wertreihen und Zahlungsströme je Kontoart), `returns.py` (TTWROR mit
   Zahlungen am Tagesende, XIRR), `performance.py` (Aggregation, Cache über
   `cache.py`, jede schreibende API-Anfrage verwirft ihn), `prices/`
-  (Kursquellen-Adapter: onvista als Standard, Yahoo, EODHD nur als Ersatz mit `EODHD_API_TOKEN`; Kette mit einstellbarer Reihenfolge `price_chain`, Protokoll je Quelle in `price_fetches`, Pause bei 429 in `sync.py`), `fx.py` (EZB), `sync.py`, `loan.py`,
+  (Kursquellen-Adapter: onvista als Standard, Yahoo, EODHD nur als Ersatz mit `EODHD_API_TOKEN`; Kette mit einstellbarer Reihenfolge `price_chain` für `price_source="auto"`, sonst nur die feste Quelle; Symbole je Quelle in `details.<quelle>_symbol`, Protokoll je Quelle in `price_fetches`, Pause bei 429 in `sync.py`), `fx.py` (EZB), `sync.py`, `loan.py`,
   `csvimport.py`, `txkind.py` (Zinsgutschriften erkennen), `camt.py` (eigener CAMT-Leser als Ausweichweg für FinTS-Umsätze), `dedupe.py` (Dubletten CSV/FinTS), `freshness.py` (Datenaktualitäts-Ampel), `audit.py` (Änderungsprotokoll: Middleware in `main.py` für schreibende `/api`-Anfragen, MCP-Werkzeuge selbst; nur Allowlist-Felder, nie Secrets – neue schreibende Routen in `_ROUTES` benennen), `links.py` (Detailseite Deutsche Börse per ISIN, gemerkt in `details.detail_url`), `backup.py` (JSON-Sicherung/-Wiederherstellung; Export für Nutzer mit `for_user_id` ohne Secrets, auch CLI
   `python -m finanzen backup|restore`). Hintergrundjobs in `scheduler.py`.
   Benachrichtigungen: `notify.py` (Ereignisse, Einstellungen je User, tägliche
