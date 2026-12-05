@@ -86,7 +86,6 @@ _ROUTES: list[tuple[str, str, str]] = [
     ("DELETE", r"/api/persons/\d+", "Person gelöscht"),
     ("POST", r"/api/prices/sync", "Kursabruf gestartet"),
     ("PUT", r"/api/prices/chain", "Reihenfolge der Kursquellen geändert"),
-    ("POST", r"/api/prices/switch-to-onvista", "Kursquelle auf onvista umgestellt"),
     ("POST", r"/api/prices/instruments/\d+", "Kurse eines Wertpapiers abgerufen"),
     ("POST", r"/api/import/bookings/commit", "Buchungen importiert"),
     ("POST", r"/api/import/portfolio-performance/commit", "Portfolio Performance importiert"),

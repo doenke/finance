@@ -239,9 +239,8 @@ def t_add_trade(db: Session, user: User, args: dict) -> Any:
                 name=args.get("instrument_name") or isin or "Wertpapier",
                 isin=isin,
                 currency="EUR",
-                price_source="onvista" if symbol else "manual",
-                price_symbol=symbol,
-                details={},
+                price_source="auto" if symbol else "manual",
+                details={"onvista_symbol": symbol} if symbol else {},
             )
             db.add(inst)
             db.commit()

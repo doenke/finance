@@ -197,35 +197,44 @@ def test_onvista_adapter():
         onvista.parse_symbol("EUNL.DE")
 
 
-def test_fallback_to_onvista_and_switch(client, monkeypatch):
+def test_auto_order_and_fixed_source(client, monkeypatch):
+    """Automatic: the order from the settings, the first source with prices wins. Fixed: only that source."""
+    from finanzen.services import sync
     from finanzen.services.prices import onvista
 
     onvista.MIN_INTERVAL = 0
     transport, _ = onvista_transport()
     monkeypatch.setitem(prices_pkg.SOURCES, "onvista", onvista.OnvistaSource(transport=transport))
+    monkeypatch.setattr(sync, "_paused", {})
 
     class Blocked:
         name = "yahoo"
         label = "Yahoo"
+        asked = 0
 
         def history(self, *a):
-            raise PriceSourceError("Yahoo verweigert gerade den Zugriff (zu viele Anfragen).")
+            Blocked.asked += 1
+            raise PriceSourceError("Yahoo antwortet nicht wie erwartet (500).")
 
         def search(self, q):
             raise PriceSourceError("zu viele Anfragen")
 
     monkeypatch.setitem(prices_pkg.SOURCES, "yahoo", Blocked())
     login(client)
-    xeon = client.post("/api/instruments", json={"kind": "etf", "name": "XEON", "isin": "LU0290358497", "price_source": "yahoo", "price_symbol": "XEON.DE"}, headers=ORIGIN).json()
-    res = client.post(f"/api/prices/instruments/{xeon['id']}", headers=ORIGIN).json()
-    assert res == {"updated": 2}
+    assert client.put("/api/prices/chain", json={"order": ["yahoo", "onvista"]}, headers=ORIGIN).status_code == 200
+    xeon = client.post("/api/instruments", json={"kind": "etf", "name": "XEON", "isin": "LU0290358497", "price_source": "auto", "details": {"yahoo_symbol": "XEON.DE"}}, headers=ORIGIN).json()
+    assert client.post(f"/api/prices/instruments/{xeon['id']}", headers=ORIGIN).json() == {"updated": 2}
     inst = next(i for i in client.get("/api/instruments").json() if i["id"] == xeon["id"])
-    assert inst["details"]["onvista_symbol"] == "FUND:16353294"
-    assert D(inst["last_price"]) == D("150.9")
-    sw = client.post("/api/prices/switch-to-onvista", headers=ORIGIN).json()
-    assert sw["switched"] == 1
-    inst = next(i for i in client.get("/api/instruments").json() if i["id"] == xeon["id"])
-    assert (inst["price_source"], inst["price_symbol"]) == ("onvista", "FUND:16353294")
+    assert inst["details"]["onvista_symbol"] == "FUND:16353294" and D(inst["last_price"]) == D("150.9")
+    fetches = client.get(f"/api/prices/instruments/{xeon['id']}/fetches").json()["fetches"]
+    assert fetches["yahoo"]["status"] == "error" and fetches["onvista"]["status"] == "ok"
+    assert client.get(f"/api/instruments/{xeon['id']}/prices").json()[0]["source"] == "onvista"
+    # fixed to Yahoo: onvista is not asked, the error says why
+    fixed = client.post("/api/instruments", json={"kind": "etf", "name": "XEON fest", "isin": "LU0290358498", "price_source": "yahoo", "price_symbol": "XEON.DE"}, headers=ORIGIN).json()
+    res = client.post(f"/api/prices/instruments/{fixed['id']}", headers=ORIGIN)
+    assert res.status_code == 502 and "500" in res.json()["detail"]
+    assert set(client.get(f"/api/prices/instruments/{fixed['id']}/fetches").json()["fetches"]) == {"yahoo"}
+    assert client.post("/api/instruments", json={"kind": "etf", "name": "X", "price_source": "irgendwas"}, headers=ORIGIN).status_code == 422
     assert client.get("/api/prices/search", params={"q": "LU0290358497"}).json()[0]["symbol"] == "FUND:16353294"
 
 
@@ -240,11 +249,11 @@ def test_onvista_symbol_looked_up_by_isin(client, monkeypatch):
     assert client.post(f"/api/prices/instruments/{etf['id']}", headers=ORIGIN).json() == {"updated": 2}
     assert fake.requested[0][0] == "FUND:85665479"
     inst = next(i for i in client.get("/api/instruments").json() if i["id"] == etf["id"])
-    assert inst["price_symbol"] == "FUND:85665479"
+    assert inst["details"]["onvista_symbol"] == "FUND:85665479"  # remembered for the next run
     # unknown ISIN: a clear message instead of silently nothing
     other = client.post("/api/instruments", json={"kind": "etf", "name": "Unbekannt", "isin": "XX0000000000", "price_source": "onvista", "price_symbol": ""}, headers=ORIGIN).json()
     res = client.post(f"/api/prices/instruments/{other['id']}", headers=ORIGIN)
-    assert res.status_code == 502 and "Suche" in res.json()["detail"]
+    assert res.status_code == 502 and "onvista kennt dieses Wertpapier nicht" in res.json()["detail"]
     # the nightly sync includes instruments with only an ISIN
     from finanzen.services.sync import sync_all
 
@@ -358,10 +367,10 @@ def test_eodhd_fallback_in_sync(client, monkeypatch):
     monkeypatch.setattr(sync, "_paused", {})
     monkeypatch.setattr(sync, "sync_fx", lambda db: None)
     login(client)
-    assert "eodhd" not in [s["key"] for s in client.get("/api/prices/sources").json()]
+    assert "eodhd" in [s["key"] for s in client.get("/api/prices/sources").json()]  # selectable once a key is set
     assert client.get("/api/prices/status").json()["eodhd"] is True
     with client.app.state.sessionmaker() as db:
-        inst = Instrument(kind="fund", name="Deka-ESG Gesundheit TF", isin="DE0009771980", price_source="onvista", price_symbol="FUND:123", currency="EUR")
+        inst = Instrument(kind="fund", name="Deka-ESG Gesundheit TF", isin="DE0009771980", price_source="auto", details={"onvista_symbol": "FUND:123"}, currency="EUR")
         db.add(inst)
         db.commit()
         status = sync.sync_all(db)

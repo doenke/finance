@@ -39,7 +39,6 @@ def split_symbol(symbol: str) -> tuple[str, str]:
 class EodhdSource:
     name = "eodhd"
     label = "EODHD"
-    selectable = False  # fallback only, not offered as the price source of an instrument
 
     def __init__(self, transport: httpx.BaseTransport | None = None) -> None:
         self._transport = transport

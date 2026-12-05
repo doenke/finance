@@ -104,7 +104,7 @@ def test_portfolio_performance_import(client):
     assert res["imported"] == 3 and res["instruments"] == 1
     pos = client.get(f"/api/accounts/{depot['id']}/positions").json()[0]
     assert D(pos["quantity"]) == 6
-    assert pos["instrument"]["price_symbol"] == "EUNL.DE"
+    assert pos["instrument"]["price_source"] == "auto" and pos["instrument"]["details"]["yahoo_symbol"] == "EUNL.DE"
     assert D(pos["income"]) == D("3.20")
     assert client.post("/api/import/portfolio-performance/preview", json=body, headers=ORIGIN).json()["summary"]["duplicate"] == 3
 

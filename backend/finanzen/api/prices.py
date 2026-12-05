@@ -15,7 +15,7 @@ from ..db import get_db
 from ..models import Instrument
 from ..services.prices import SOURCES, PriceSourceError
 from ..services import sync as sync_service
-from ..services.sync import get_state, start_sync_in_background, switch_to_onvista, sync_instrument
+from ..services.sync import get_state, start_sync_in_background, sync_instrument
 
 router = APIRouter(prefix="/api/prices", dependencies=[Depends(current_user)])
 
@@ -29,13 +29,13 @@ class SearchOut(BaseModel):
 
 @router.get("/sources")
 def sources() -> list[dict[str, str]]:
-    return [{"key": "manual", "label": "manuell"}] + [{"key": k, "label": s.label} for k, s in SOURCES.items() if getattr(s, "selectable", True)]
+    return [{"key": k, "label": s.label} for k, s in SOURCES.items() if getattr(s, "configured", True)]
 
 
 @router.get("/search", response_model=list[SearchOut])
 def search(q: str, source: str = "onvista") -> list[SearchOut]:
     adapter = SOURCES.get(source)
-    if adapter is None or not getattr(adapter, "selectable", True):
+    if adapter is None or not getattr(adapter, "configured", True):
         raise HTTPException(404, "Unbekannte Kursquelle")
     if len(q.strip()) < 2:
         return []
@@ -100,14 +100,6 @@ def sync_now(request: Request) -> dict[str, str]:
     return {"status": "started"}
 
 
-@router.post("/switch-to-onvista")
-def switch(request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
-    result = switch_to_onvista(db)
-    if result["switched"]:
-        start_sync_in_background(request.app.state.sessionmaker)
-    return {"switched": len(result["switched"]), "missing": result["missing"]}
-
-
 @router.post("/instruments/{instrument_id}")
 def sync_one(instrument_id: int, full: bool = False, db: Session = Depends(get_db)) -> dict[str, Any]:
     instrument = db.get(Instrument, instrument_id)
@@ -170,9 +162,8 @@ def add_candidate(data: CandidateIn, db: Session = Depends(get_db)) -> dict[str,
                 name=hit.name[:200] or q,
                 isin=found_isin,
                 currency="EUR",
-                price_source="onvista",
-                price_symbol=hit.symbol[:40],
-                details={"candidate": True},
+                price_source="auto",
+                details={"candidate": True, "onvista_symbol": hit.symbol},
             )
             db.add(instrument)
             db.commit()

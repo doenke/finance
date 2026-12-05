@@ -177,11 +177,25 @@ class InstrumentIn(BaseModel):
             raise ValueError("unbekannte Wertpapierart")
         return v
 
+    @field_validator("price_source")
+    @classmethod
+    def known_source(cls, v: str) -> str:
+        from ..services.sync import PRICE_SOURCES
+
+        if v not in PRICE_SOURCES:
+            raise ValueError("unbekannte Kursquelle")
+        return v
+
     @field_validator("isin", "wkn", "symbol", "price_symbol")
     @classmethod
     def blank_to_none(cls, v: str | None) -> str | None:
         v = (v or "").strip().upper()
         return v or None
+
+
+def _price_key(instrument) -> tuple:
+    d = instrument.details or {}
+    return (instrument.price_source, instrument.price_symbol, instrument.isin, d.get("onvista_symbol"), d.get("yahoo_symbol"), d.get("eodhd_symbol"))
 
 
 class InstrumentOut(InstrumentIn):
@@ -819,7 +833,7 @@ def create_instrument(data: InstrumentIn, request: Request, db: Session = Depend
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Ein Wertpapier mit dieser ISIN gibt es schon.") from None
-    if instrument.price_source != "manual" and (instrument.price_symbol or instrument.isin) and request.app.state.settings.scheduler:
+    if instrument.price_source != "manual" and request.app.state.settings.scheduler:
         sync_instrument_in_background(request.app.state.sessionmaker, instrument.id)
     return instrument_out(db, instrument)
 
@@ -844,7 +858,7 @@ def update_instrument(instrument_id: int, data: InstrumentIn, request: Request, 
     instrument = db.get(Instrument, instrument_id)
     if instrument is None:
         raise HTTPException(404, "Wertpapier nicht gefunden")
-    before = (instrument.price_source, instrument.price_symbol, instrument.isin)
+    before = _price_key(instrument)
     old_page = (instrument.isin, instrument.kind)
     for k, v in data.model_dump().items():
         setattr(instrument, k, v)
@@ -856,8 +870,8 @@ def update_instrument(instrument_id: int, data: InstrumentIn, request: Request, 
         db.rollback()
         raise HTTPException(409, "Ein Wertpapier mit dieser ISIN gibt es schon.") from None
     # source, symbol or ISIN changed: load prices right away instead of waiting for the nightly sync
-    changed = before != (instrument.price_source, instrument.price_symbol, instrument.isin)
-    if changed and instrument.price_source != "manual" and (instrument.price_symbol or instrument.isin) and request.app.state.settings.scheduler:
+    changed = before != _price_key(instrument)
+    if changed and instrument.price_source != "manual" and request.app.state.settings.scheduler:
         sync_instrument_in_background(request.app.state.sessionmaker, instrument.id)
     return instrument_out(db, instrument)
 

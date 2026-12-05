@@ -7,7 +7,7 @@
   interface Row {
     id: number;
     name: string;
-    own: string;
+    price_source: string;
     last_date: string | null;
     last_source: string | null;
     fetches: Record<string, Fetch>;
@@ -66,13 +66,13 @@
         .map((f) => ({ name: r.name, f }))
     )
   );
-  const ownLabel = (r: Row) => `eingestellt: ${sourceLabel(r.own)}`;
+  const ownLabel = (r: Row) => (r.price_source === 'auto' ? 'automatisch' : `nur ${sourceLabel(r.price_source)}`);
 </script>
 
 <div class="stack">
   <h3>Reihenfolge der Kursquellen</h3>
   <p class="muted small">
-    Finanzen fragt die Quellen von oben nach unten und nimmt die erste, die Kurse liefert. Eine Quelle, die schon dran war, wird nicht noch einmal gefragt.
+    Finanzen fragt die Quellen von oben nach unten und nimmt die erste, die Kurse liefert. Das gilt für alle Wertpapiere mit der Kursquelle „Automatisch“; ist am Wertpapier eine Quelle fest gewählt, fragt Finanzen nur diese.
     Meldet eine Quelle „zu viele Anfragen“, macht sie eine Stunde Pause.
   </p>
   <ol class="steps">

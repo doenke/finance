@@ -23,23 +23,22 @@ RETRIES = 2  # automatic retries of a throttled run, each after the break
 _paused: dict[str, float] = {}
 
 
-# Steps of the price chain. "own" is the source chosen at the instrument (onvista or Yahoo); a source already
-# asked earlier in the chain is skipped. "onvista_quote" is the latest price from the onvista snapshot.
+# Steps of the price chain: an instrument with price_source "auto" asks them in the order set in the settings,
+# otherwise only its own step. "onvista_quote" is the latest price from the onvista snapshot.
 STEPS = {
-    "own": "Quelle des Wertpapiers",
     "onvista": "onvista",
     "yahoo": "Yahoo Finance",
     "eodhd": "EODHD",
     "onvista_quote": "onvista – aktueller Kurs",
 }
 STEP_HINTS = {
-    "own": "die beim Wertpapier eingestellte Quelle (onvista oder Yahoo)",
     "onvista": "Kursverlauf, Wertpapier per ISIN gesucht",
     "yahoo": "nur mit Yahoo-Symbol am Wertpapier",
     "eodhd": "Ersatzquelle, braucht EODHD_API_TOKEN",
-    "onvista_quote": "nur der letzte und vorletzte Kurs, wenn sonst nichts klappt",
+    "onvista_quote": "nur der letzte und vorletzte Kurs",
 }
-DEFAULT_CHAIN = ["own", "onvista", "yahoo", "eodhd", "onvista_quote"]
+DEFAULT_CHAIN = ["onvista", "yahoo", "eodhd", "onvista_quote"]
+PRICE_SOURCES = {"auto", "manual", *STEPS}  # valid values of Instrument.price_source
 CHAIN_KEY = "price_chain"
 
 
@@ -101,50 +100,60 @@ def get_state(db: Session, key: str) -> dict:
     return row.value if row else {}
 
 
-def onvista_symbol_for(instrument: Instrument) -> str | None:
-    """onvista symbol for an instrument: remembered, from a Yahoo crypto symbol (BTC-EUR), or found by ISIN."""
-    remembered = (instrument.details or {}).get("onvista_symbol")
-    if remembered:
-        return remembered
-    if instrument.price_source == "onvista" and instrument.price_symbol:
-        return instrument.price_symbol
-    if instrument.price_symbol and instrument.kind == "crypto" and instrument.price_symbol.upper().endswith("-EUR"):
-        return "CRYPTO:" + instrument.price_symbol.upper().replace("-", "")
-    if instrument.isin:
-        return SOURCES["onvista"].find_by_isin(instrument.isin)
-    return None
+RECHECK_DAYS = 30  # an ISIN a source did not know is looked up again after this many days
 
 
-EODHD_RECHECK_DAYS = 30  # an ISIN EODHD did not know is looked up again after this many days
+def _remember(db: Session, instrument: Instrument, key: str, symbol: str | None) -> None:
+    """Keeps a looked-up symbol (or that there was none) right away: a later failure must not cost the lookup again."""
+    details = dict(instrument.details or {})
+    if symbol:
+        details[f"{key}_symbol"] = symbol
+        details.pop(f"{key}_checked", None)
+    else:
+        details[f"{key}_checked"] = date.today().isoformat()
+    instrument.details = details
+    db.commit()
+
+
+def _checked_recently(instrument: Instrument, key: str) -> bool:
+    checked = (instrument.details or {}).get(f"{key}_checked")
+    try:
+        return bool(checked) and (date.today() - date.fromisoformat(checked)).days < RECHECK_DAYS
+    except ValueError:
+        return False
+
+
+def onvista_symbol_for(db: Session, instrument: Instrument) -> str | None:
+    """onvista symbol: remembered, from a Yahoo crypto symbol (BTC-EUR), or found by ISIN (remembered)."""
+    details = instrument.details or {}
+    if details.get("onvista_symbol"):
+        return details["onvista_symbol"]
+    yahoo = (details.get("yahoo_symbol") or "").upper()
+    if instrument.kind == "crypto" and yahoo.endswith("-EUR"):
+        return "CRYPTO:" + yahoo.replace("-", "")
+    if not instrument.isin or _checked_recently(instrument, "onvista"):
+        return None
+    symbol = SOURCES["onvista"].find_by_isin(instrument.isin)
+    _remember(db, instrument, "onvista", symbol)
+    return symbol
 
 
 def eodhd_symbol_for(db: Session, instrument: Instrument) -> str | None:
     """EODHD symbol: remembered, from a crypto symbol, or found by ISIN (one search, remembered right away)."""
-    details = dict(instrument.details or {})
+    details = instrument.details or {}
     if details.get("eodhd_symbol"):
         return details["eodhd_symbol"]
-    if instrument.price_source == "eodhd" and instrument.price_symbol:
-        return instrument.price_symbol
-    for sym in (details.get("onvista_symbol"), instrument.price_symbol):
+    for sym in (details.get("onvista_symbol"), details.get("yahoo_symbol")):
         sym = (sym or "").upper()
         if sym.startswith("CRYPTO:") and len(sym) > 10:  # onvista CRYPTO:BTCEUR
             pair = sym.split(":", 1)[1]
             return f"{pair[:-3]}-{pair[-3:]}.CC@{pair[-3:]}"
         if instrument.kind == "crypto" and "-" in sym and "." not in sym:  # Yahoo BTC-EUR
             return f"{sym}.CC@{sym.rsplit('-', 1)[1]}"
-    if not instrument.isin:
-        return None
-    checked = details.get("eodhd_checked")
-    if checked and (date.today() - date.fromisoformat(checked)).days < EODHD_RECHECK_DAYS:
+    if not instrument.isin or _checked_recently(instrument, "eodhd"):
         return None
     symbol = SOURCES["eodhd"].find_by_isin(instrument.isin)
-    if symbol:
-        details["eodhd_symbol"] = symbol
-        details.pop("eodhd_checked", None)
-    else:
-        details["eodhd_checked"] = date.today().isoformat()
-    instrument.details = details
-    db.commit()  # keep the lookup even if the price request fails: the free plan counts every call
+    _remember(db, instrument, "eodhd", symbol)
     return symbol
 
 
@@ -193,74 +202,72 @@ def _record(db: Session, instrument: Instrument, step: str, symbol: str, status:
         row.last_ok_at = now
 
 
+def steps_for(db: Session, instrument: Instrument) -> list[str]:
+    if instrument.price_source == "auto":
+        return get_chain(db)
+    return [instrument.price_source] if instrument.price_source in STEPS else []
+
+
 def _symbol_for(db: Session, instrument: Instrument, step: str) -> str | None:
-    own = instrument.price_source
-    if step == "own":
+    """A fixed source uses the symbol picked at the instrument; otherwise the remembered or looked-up one."""
+    fixed = instrument.price_source
+    if instrument.price_symbol and (fixed == step or {fixed, step} <= {"onvista", "onvista_quote"}):
         return instrument.price_symbol
     if step in ("onvista", "onvista_quote"):
-        return instrument.price_symbol if own == "onvista" else onvista_symbol_for(instrument)
+        return onvista_symbol_for(db, instrument)
     if step == "yahoo":
-        return instrument.price_symbol if own == "yahoo" else (instrument.details or {}).get("yahoo_symbol")
+        return (instrument.details or {}).get("yahoo_symbol")
     if step == "eodhd":
         return eodhd_symbol_for(db, instrument)
     return None
 
 
-def sync_instrument(db: Session, instrument: Instrument, full: bool = False) -> int:
-    source = SOURCES.get(instrument.price_source)
-    if source is None:
-        return 0
-    if not instrument.price_symbol:
-        # e.g. created by hand with only name and ISIN: look the symbol up once (onvista by ISIN)
-        if instrument.price_source != "onvista" or not instrument.isin:
-            return 0
-        symbol = SOURCES["onvista"].find_by_isin(instrument.isin)
-        if not symbol:
-            raise PriceSourceError("onvista kennt diese ISIN nicht – bitte das Wertpapier über die Suche verknüpfen.")
-        instrument.price_symbol = symbol
-    start = _start_date(db, instrument, full)
-    primary = source.name
+NO_SYMBOL = {
+    "onvista": "onvista kennt dieses Wertpapier nicht (keine ISIN oder nicht gefunden).",
+    "onvista_quote": "onvista kennt dieses Wertpapier nicht (keine ISIN oder nicht gefunden).",
+    "yahoo": "Kein Yahoo-Symbol am Wertpapier.",
+    "eodhd": "EODHD kennt dieses Wertpapier nicht (keine ISIN oder nicht gefunden).",
+}
 
+
+def sync_instrument(db: Session, instrument: Instrument, full: bool = False) -> int:
+    steps = steps_for(db, instrument)
+    if not steps:
+        return 0
+    start = _start_date(db, instrument, full)
     errors: list[PriceSourceError] = []
-    points, used = None, primary
-    asked: set[str] = set()
-    for step in get_chain(db):
-        name = primary if step == "own" else step
-        if name in asked or (name == "eodhd" and not SOURCES["eodhd"].configured):
+    points, used = None, ""
+    for step in steps:
+        if step == "eodhd" and not SOURCES["eodhd"].configured:
+            if instrument.price_source == "eodhd":
+                errors.append(PriceSourceError("Für EODHD ist kein Schlüssel eingerichtet (EODHD_API_TOKEN)."))
             continue
-        asked.add(name)
-        record_as = name  # "own" is recorded under the real source
         symbol = ""
         try:
             symbol = _symbol_for(db, instrument, step) or ""
             if not symbol:
-                _record(db, instrument, record_as, "", "no_symbol", "Kein Symbol bei dieser Quelle bekannt.")
+                _record(db, instrument, step, "", "no_symbol", NO_SYMBOL[step])
+                errors.append(PriceSourceError(NO_SYMBOL[step]))
                 continue
-            got = _history(name, symbol, start)
+            got = _history(step, symbol, start)
         except Paused as exc:
             errors.append(exc)
-            _record(db, instrument, record_as, symbol, "paused", str(exc))
+            _record(db, instrument, step, symbol, "paused", str(exc))
             continue
         except RateLimited as exc:
             errors.append(exc)
-            _record(db, instrument, record_as, symbol, "throttled", str(exc))
+            _record(db, instrument, step, symbol, "throttled", str(exc))
             continue
         except PriceSourceError as exc:
             errors.append(exc)
-            _record(db, instrument, record_as, symbol, "error", str(exc))
+            _record(db, instrument, step, symbol, "error", str(exc))
             continue
-        _record(db, instrument, record_as, symbol, "ok" if got else "empty", "" if got else "Keine neuen Kurse.", got)
-        points, used = got, name
-        if name not in (primary, "onvista_quote") and f"{name}_symbol" not in (instrument.details or {}):
-            details = dict(instrument.details or {})
-            details[f"{name}_symbol"] = symbol
-            instrument.details = details
-        if name != primary:
-            log.info("used %s as fallback for %s", name, instrument.price_symbol)
+        _record(db, instrument, step, symbol, "ok" if got else "empty", "" if got else "Keine neuen Kurse.", got)
+        points, used = got, step
         break
     db.commit()  # keep the protocol even if nothing worked
     if points is None:
-        messages = list(dict.fromkeys(str(e) for e in errors)) or ["Keine aktive Kursquelle kennt dieses Wertpapier."]
+        messages = list(dict.fromkeys(str(e) for e in errors)) or ["Keine aktive Kursquelle."]
         error_type = RateLimited if any(isinstance(e, RateLimited) for e in errors) else PriceSourceError
         raise error_type(" · ".join(messages))
     if not points:
@@ -299,7 +306,7 @@ def overview(db: Session) -> dict:
                 "id": inst.id,
                 "name": inst.name,
                 "isin": inst.isin,
-                "own": inst.price_source,
+                "price_source": inst.price_source,
                 "last_date": last[0] if last else None,
                 "last_source": last[1] if last else None,
                 "fetches": {k: fetch_out(f) for k, f in fetches.get(inst.id, {}).items()},
@@ -321,24 +328,6 @@ def fetch_out(f: PriceFetch) -> dict:
     }
 
 
-def switch_to_onvista(db: Session) -> dict:
-    """Moves all Yahoo instruments that onvista knows (by ISIN or crypto symbol) to onvista."""
-    switched, missing = [], []
-    for instrument in db.scalars(select(Instrument).where(Instrument.price_source == "yahoo")).all():
-        try:
-            symbol = onvista_symbol_for(instrument)
-        except PriceSourceError:
-            symbol = None
-        if symbol:
-            instrument.price_source = "onvista"
-            instrument.price_symbol = symbol
-            switched.append(instrument.id)
-        else:
-            missing.append(instrument.name)
-    db.commit()
-    return {"switched": switched, "missing": missing}
-
-
 def sync_all(db: Session, only: set[int] | None = None) -> dict:
     """Update ECB rates and all instruments with an automatic price source. Returns the status."""
     errors: list[dict] = []
@@ -349,9 +338,7 @@ def sync_all(db: Session, only: set[int] | None = None) -> dict:
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         errors.append({"instrument": "EZB-Wechselkurse", "message": str(exc)[:200]})
-    linked = Instrument.price_symbol.is_not(None) & (Instrument.price_symbol != "")
-    by_isin = (Instrument.price_source == "onvista") & Instrument.isin.is_not(None)  # symbol is looked up on the first sync
-    instruments = db.scalars(select(Instrument).where(Instrument.price_source != "manual", linked | by_isin)).all()
+    instruments = db.scalars(select(Instrument).where(Instrument.price_source != "manual")).all()
     if only is not None:  # a retry: only what failed before (saves calls, e.g. of EODHD's free plan)
         instruments = [i for i in instruments if i.id in only]
     for instrument in instruments:
