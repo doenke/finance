@@ -160,6 +160,12 @@ reicht für ein normales Depot – und trag ihn als `EODHD_API_TOKEN` in die
 `.env` ein. Finanzen findet das Wertpapier dort über die ISIN, merkt es sich
 und fragt EODHD nur, wenn onvista und Yahoo blocken. Klappt auch das nicht,
 kommt bei onvista wenigstens der aktuelle Kurs.
+Unter **Einstellungen → Daten → Kurse** legst du die Reihenfolge der Quellen
+fest und schaltest einzelne ab. Darunter siehst du für jedes Wertpapier, woher
+der letzte Kurs kam und was jede Quelle beim letzten Versuch gemeldet hat –
+etwa „zu viele Anfragen“ bei onvista und „Kurse bis 04.12.“ bei EODHD. Auf
+der Seite des Wertpapiers steht dasselbe noch einmal, und jeder Kurs zeigt
+seine Quelle.
 Die Historie ab dem ersten Kauf wird sofort geladen, danach kommt jeden
 Werktag um 23:30 Uhr der Schlusskurs dazu. Kurse, die älter als drei
 Handelstage sind, werden als „veraltet“ markiert.

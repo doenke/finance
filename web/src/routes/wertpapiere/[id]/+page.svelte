@@ -7,6 +7,7 @@
   import { loadMeta, meta } from '#lib/meta.svelte.ts';
   import Money from '#lib/Money.svelte';
   import SymbolSearch from '#lib/SymbolSearch.svelte';
+  import { columns, shortDate, sourceLabel, STATUS_LABELS, when, type Chain, type Fetch } from '#lib/priceSources.ts';
 
   let instrument = $state<Instrument | null>(null);
   let prices = $state<PriceRow[]>([]);
@@ -16,6 +17,7 @@
   let saved = $state(false);
   let syncing = $state(false);
   let syncInfo = $state('');
+  let sources = $state<(Chain & { fetches: Record<string, Fetch> }) | null>(null);
 
   async function syncPrices(full = false) {
     if (!instrument) return;
@@ -28,6 +30,7 @@
       await load();
     } catch (e) {
       error = (e as Error).message;
+      await load();
     } finally {
       syncing = false;
     }
@@ -42,7 +45,10 @@
       return;
     }
     form = { ...instrument, details: { ...instrument.details } };
-    prices = await api.get<PriceRow[]>(`/api/instruments/${id}/prices?limit=50`);
+    [prices, sources] = await Promise.all([
+      api.get<PriceRow[]>(`/api/instruments/${id}/prices?limit=50`),
+      api.get<Chain & { fetches: Record<string, Fetch> }>(`/api/prices/instruments/${id}/fetches`)
+    ]);
   }
 
   $effect(() => {
@@ -157,6 +163,33 @@
       {#if instrument.price_source === 'manual'}
         <p class="muted small">Für dieses Wertpapier trägst du die Kurse selbst ein – zum Beispiel den festgesetzten Wert je STAK-Zertifikat. Er gilt bis zum nächsten Eintrag.</p>
       {/if}
+      {#if instrument.price_source !== 'manual' && sources}
+        <div class="sources">
+          <span class="field-label">Kursquellen in dieser Reihenfolge (<a href="/einstellungen#daten">ändern</a>)</span>
+          <table>
+            <tbody>
+              {#each columns(sources).filter((c) => sources!.order.includes(c) || (c === instrument!.price_source && sources!.order.includes('own'))) as c (c)}
+                {@const f = sources.fetches[c]}
+                <tr>
+                  <td>
+                    {sourceLabel(c)}{#if c === instrument.price_source}<span class="muted small block">beim Wertpapier eingestellt</span>{/if}
+                  </td>
+                  <td class="muted small">{f?.symbol ?? ''}</td>
+                  <td class="small">
+                    {#if f}
+                      <span class="st {f.status}">{f.status === 'ok' ? `Kurse bis ${shortDate(f.latest_date)}` : STATUS_LABELS[f.status]}</span>
+                      {#if f.message && f.status !== 'empty'}<span class="muted block">{f.message}</span>{/if}
+                    {:else}
+                      <span class="muted">noch nicht gefragt</span>
+                    {/if}
+                  </td>
+                  <td class="r muted small">{f ? when(f.attempted_at) : ''}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
       {#if priceForm}
         <form class="edit" onsubmit={savePrice}>
           <label>Datum <input type="date" bind:value={priceForm.date} required /></label>
@@ -175,7 +208,7 @@
             {#each prices as p (p.id)}
               <tr>
                 <td>{formatDate(p.date)}</td>
-                <td class="muted small">{p.source === 'manual' ? 'manuell' : p.source}</td>
+                <td class="muted small">{sourceLabel(p.source)}</td>
                 <td class="r"><Money value={p.close} currency={instrument.currency} /></td>
                 <td class="r"><button class="btn icon danger" aria-label="Kurs löschen" onclick={() => removePrice(p)}><Icon name="trash" size={16} /></button></td>
               </tr>
@@ -246,6 +279,24 @@
   }
   .r {
     text-align: right;
+  }
+  .sources {
+    display: grid;
+    gap: 4px;
+  }
+  .block {
+    display: block;
+  }
+  .st.ok,
+  .st.empty {
+    color: var(--pos);
+  }
+  .st.error {
+    color: var(--neg);
+  }
+  .st.throttled,
+  .st.paused {
+    color: var(--warn);
   }
   .btn.icon {
     padding: 0;

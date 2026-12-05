@@ -155,6 +155,24 @@ class Price(Base):
     source: Mapped[str] = mapped_column(String(20), default="manual")
 
 
+class PriceFetch(Base):
+    """Last attempt of one price source for an instrument: what was asked, what came back (shown in the UI)."""
+
+    __tablename__ = "price_fetches"
+    __table_args__ = (UniqueConstraint("instrument_id", "source"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(20))  # step of the chain: onvista, yahoo, eodhd, onvista_quote
+    symbol: Mapped[str] = mapped_column(String(60), default="")
+    status: Mapped[str] = mapped_column(String(12))  # ok, empty, error, throttled, paused, no_symbol
+    message: Mapped[str] = mapped_column(Text, default="")
+    count: Mapped[int] = mapped_column(Integer, default=0)
+    latest_date: Mapped[date | None] = mapped_column(Date, nullable=True)  # newest price this source delivered
+    attempted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class Trade(Base):
     """A portfolio transaction: buy, sell, dividend, ... Amounts are in account currency."""
 

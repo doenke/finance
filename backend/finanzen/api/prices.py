@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import re
 
 from sqlalchemy import select
@@ -14,6 +14,7 @@ from ..auth.session import current_user
 from ..db import get_db
 from ..models import Instrument
 from ..services.prices import SOURCES, PriceSourceError
+from ..services import sync as sync_service
 from ..services.sync import get_state, start_sync_in_background, switch_to_onvista, sync_instrument
 
 router = APIRouter(prefix="/api/prices", dependencies=[Depends(current_user)])
@@ -48,7 +49,49 @@ def search(q: str, source: str = "onvista") -> list[SearchOut]:
 def status(request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
     state = get_state(db, "price_sync")
     settings = request.app.state.settings
-    return {**state, "schedule": settings.price_sync_schedule, "stale_days": settings.price_stale_days, "eodhd": SOURCES["eodhd"].configured}
+    return {**state, "schedule": settings.price_sync_schedule, "stale_days": settings.price_stale_days, "eodhd": SOURCES["eodhd"].configured, "paused": sync_service.paused_until()}
+
+
+class ChainIn(BaseModel):
+    order: list[str] = Field(max_length=10)
+
+
+def _chain(db: Session) -> dict[str, Any]:
+    order = sync_service.get_chain(db)
+    keys = order + [k for k in sync_service.STEPS if k not in order]
+    return {
+        "order": order,
+        "steps": [{"key": k, "label": sync_service.STEPS[k], "hint": sync_service.STEP_HINTS[k], "enabled": k in order} for k in keys],
+        "eodhd": SOURCES["eodhd"].configured,
+        "paused": sync_service.paused_until(),
+    }
+
+
+@router.get("/chain")
+def get_chain(db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _chain(db)
+
+
+@router.put("/chain")
+def put_chain(data: ChainIn, db: Session = Depends(get_db)) -> dict[str, Any]:
+    try:
+        sync_service.save_chain(db, data.order)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return _chain(db)
+
+
+@router.get("/overview")
+def get_overview(db: Session = Depends(get_db)) -> dict[str, Any]:
+    return {**sync_service.overview(db), **_chain(db)}
+
+
+@router.get("/instruments/{instrument_id}/fetches")
+def get_fetches(instrument_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from ..models import PriceFetch
+
+    rows = db.scalars(select(PriceFetch).where(PriceFetch.instrument_id == instrument_id)).all()
+    return {"fetches": {r.source: sync_service.fetch_out(r) for r in rows}, **_chain(db)}
 
 
 @router.post("/sync", status_code=202)
