@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api } from '#lib/api.ts';
   import { formatDate, formatDateTime } from '#lib/format.ts';
+  import PriceSources from '#lib/PriceSources.svelte';
   import Avatar from '#lib/Avatar.svelte';
   import Icon from '#lib/Icon.svelte';
   import NotificationSettings from '#lib/NotificationSettings.svelte';
@@ -149,6 +150,7 @@
   let theme = $state<Theme>('system');
   let sync = $state<SyncStatus | null>(null);
   let starting = $state(false);
+  let sourcesReload = $state(0);
 
   async function loadSync() {
     sync = await api.get<SyncStatus>('/api/prices/status');
@@ -167,6 +169,7 @@
     await api.post('/api/prices/sync');
     setTimeout(async () => {
       await loadSync();
+      sourcesReload++;
       starting = false;
     }, 4000);
   }
@@ -317,8 +320,8 @@
   <section class="card stack">
     <h2>Kurse</h2>
     <p class="muted small">
-      Kurse kommen täglich automatisch von onvista oder Yahoo Finance – je nachdem, was beim Wertpapier eingestellt ist –, Wechselkurse von der EZB
-      (Zeitplan <code>{sync?.schedule}</code>, Europe/Berlin). Klappt Yahoo nicht, springt onvista über die ISIN ein{#if sync?.eodhd}, danach EODHD{/if}. Bremst onvista den Kursverlauf, nimmt Finanzen zur Not den aktuellen Kurs.
+      Kurse kommen täglich automatisch aus den Quellen unten, in der Reihenfolge, die du festlegst; Wechselkurse von der EZB
+      (Zeitplan <code>{sync?.schedule}</code>, Europe/Berlin).
       {#if sync}{sync.eodhd ? 'Ersatzquelle EODHD ist eingerichtet.' : 'Ersatzquelle EODHD: nicht eingerichtet (EODHD_API_TOKEN in der .env).'}{/if}
     </p>
     {#if finished}
@@ -337,7 +340,7 @@
     {#if sync?.throttled}
       <p class="muted small">
         Eine Kursquelle hat zu viele Anfragen gemeldet. Finanzen fragt dort eine Stunde lang nicht mehr an{#if sync.retry_at}{' '}und versucht es um {new Date(sync.retry_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr noch einmal{/if}.
-        {sync.eodhd ? 'Bis dahin springt EODHD ein.' : 'Bei onvista kommt bis dahin wenigstens der aktuelle Kurs.'}
+        {sync.eodhd ? 'Bis dahin springt EODHD ein.' : 'Bei onvista kommt bis dahin wenigstens der aktuelle Kurs.'} Welche Quelle wofür fehlgeschlagen ist, steht unten.
       </p>
     {/if}
     <div class="row">
@@ -345,6 +348,7 @@
       <button class="btn" onclick={switchOnvista}>Yahoo-Wertpapiere auf onvista umstellen</button>
     </div>
     {#if switchInfo}<p class="small">{switchInfo}</p>{/if}
+    <PriceSources reload={sourcesReload} />
   </section>
   <section class="card stack">
     <h2>Daten exportieren</h2>

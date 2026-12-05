@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from .. import cache
-from ..models import AppState, Instrument, Price, Trade
+from ..models import AppState, Instrument, Price, PriceFetch, Trade
 from .fx import sync_fx
 from .prices import SOURCES, PriceSourceError, RateLimited
 
@@ -23,26 +23,68 @@ RETRIES = 2  # automatic retries of a throttled run, each after the break
 _paused: dict[str, float] = {}
 
 
-def _history(name: str, symbol: str, start: date, latest: bool = False) -> list:
-    """Prices from one source; a source that throttles gets a break (the onvista quote is paused separately)."""
-    key = f"{name}:quote" if latest else name
-    until = _paused.get(key, 0.0)
+# Steps of the price chain. "own" is the source chosen at the instrument (onvista or Yahoo); a source already
+# asked earlier in the chain is skipped. "onvista_quote" is the latest price from the onvista snapshot.
+STEPS = {
+    "own": "Quelle des Wertpapiers",
+    "onvista": "onvista",
+    "yahoo": "Yahoo Finance",
+    "eodhd": "EODHD",
+    "onvista_quote": "onvista – aktueller Kurs",
+}
+STEP_HINTS = {
+    "own": "die beim Wertpapier eingestellte Quelle (onvista oder Yahoo)",
+    "onvista": "Kursverlauf, Wertpapier per ISIN gesucht",
+    "yahoo": "nur mit Yahoo-Symbol am Wertpapier",
+    "eodhd": "Ersatzquelle, braucht EODHD_API_TOKEN",
+    "onvista_quote": "nur der letzte und vorletzte Kurs, wenn sonst nichts klappt",
+}
+DEFAULT_CHAIN = ["own", "onvista", "yahoo", "eodhd", "onvista_quote"]
+CHAIN_KEY = "price_chain"
+
+
+def get_chain(db: Session) -> list[str]:
+    order = get_state(db, CHAIN_KEY).get("order")
+    return [s for s in order if s in STEPS] if isinstance(order, list) else list(DEFAULT_CHAIN)
+
+
+def save_chain(db: Session, order: list[str]) -> list[str]:
+    clean = list(dict.fromkeys(s for s in order if s in STEPS))
+    if not clean:
+        raise ValueError("Mindestens eine Kursquelle muss aktiv sein.")
+    set_state(db, CHAIN_KEY, {"order": clean})
+    return clean
+
+
+def paused_until() -> dict[str, str]:
+    now, wall = time.monotonic(), datetime.now(UTC)
+    return {k: (wall + timedelta(seconds=v - now)).isoformat() for k, v in _paused.items() if v > now}
+
+
+def _history(step: str, symbol: str, start: date) -> list:
+    """Prices from one step of the chain; a step that throttles gets a break (no requests until then)."""
+    name = "onvista" if step == "onvista_quote" else step
+    until = _paused.get(step, 0.0)
     if until > time.monotonic():
         minutes = max(1, round((until - time.monotonic()) / 60))
-        raise RateLimited(f"{SOURCES[name].label} hat zu viele Anfragen gemeldet – Pause, neuer Versuch in etwa {minutes} Minuten.")
+        raise Paused(f"{STEPS[step]}: Pause nach „zu vielen Anfragen“, neuer Versuch in etwa {minutes} Minuten.")
     source = SOURCES[name]
     try:
-        if latest:
+        if step == "onvista_quote":
             if not hasattr(source, "latest"):
                 raise PriceSourceError(f"{source.label} liefert keinen Einzelkurs.")
             return source.latest(symbol, start, date.today())
-        if hasattr(source, "latest"):  # onvista: the quote is a separate, last step of the chain
+        if hasattr(source, "latest"):  # onvista: the quote is a step of its own
             return source.history(symbol, start, date.today(), quote_fallback=False)
         return source.history(symbol, start, date.today())
     except RateLimited:
-        _paused[key] = time.monotonic() + PAUSE_SECONDS
-        log.warning("%s throttles requests, pausing it for %d minutes", key, PAUSE_SECONDS // 60)
+        _paused[step] = time.monotonic() + PAUSE_SECONDS
+        log.warning("%s throttles requests, pausing it for %d minutes", step, PAUSE_SECONDS // 60)
         raise
+
+
+class Paused(RateLimited):
+    """The step is in its break; nothing was asked."""
 
 
 def set_state(db: Session, key: str, value: dict) -> None:
@@ -134,6 +176,36 @@ def _start_date(db: Session, instrument: Instrument, full: bool) -> date:
     return last - timedelta(days=5)
 
 
+def _record(db: Session, instrument: Instrument, step: str, symbol: str, status: str, message: str = "", points: list | None = None) -> None:
+    row = db.scalar(select(PriceFetch).where(PriceFetch.instrument_id == instrument.id, PriceFetch.source == step))
+    now = datetime.now(UTC)
+    if row is None:
+        row = PriceFetch(instrument_id=instrument.id, source=step)
+        db.add(row)
+    row.symbol = (symbol or "")[:60]
+    row.status = status
+    row.message = message[:500]
+    row.count = len(points or [])
+    row.attempted_at = now
+    if points:
+        row.latest_date = points[-1].date
+    if status in ("ok", "empty"):
+        row.last_ok_at = now
+
+
+def _symbol_for(db: Session, instrument: Instrument, step: str) -> str | None:
+    own = instrument.price_source
+    if step == "own":
+        return instrument.price_symbol
+    if step in ("onvista", "onvista_quote"):
+        return instrument.price_symbol if own == "onvista" else onvista_symbol_for(instrument)
+    if step == "yahoo":
+        return instrument.price_symbol if own == "yahoo" else (instrument.details or {}).get("yahoo_symbol")
+    if step == "eodhd":
+        return eodhd_symbol_for(db, instrument)
+    return None
+
+
 def sync_instrument(db: Session, instrument: Instrument, full: bool = False) -> int:
     source = SOURCES.get(instrument.price_source)
     if source is None:
@@ -149,39 +221,46 @@ def sync_instrument(db: Session, instrument: Instrument, full: bool = False) -> 
     start = _start_date(db, instrument, full)
     primary = source.name
 
-    # Order: own source, onvista by ISIN, EODHD (if a key is set), and as a last resort the latest onvista quote.
-    def own() -> str | None:
-        return instrument.price_symbol
-
-    def onvista() -> str | None:
-        return instrument.price_symbol if primary == "onvista" else onvista_symbol_for(instrument)
-
-    chain = [(primary, own, False)]
-    if primary != "onvista":
-        chain.append(("onvista", onvista, False))
-    if SOURCES["eodhd"].configured and primary != "eodhd":
-        chain.append(("eodhd", lambda: eodhd_symbol_for(db, instrument), False))
-    chain.append(("onvista", onvista, True))
     errors: list[PriceSourceError] = []
-    points, source_name = None, primary
-    for name, symbol_of, latest in chain:
+    points, used = None, primary
+    asked: set[str] = set()
+    for step in get_chain(db):
+        name = primary if step == "own" else step
+        if name in asked or (name == "eodhd" and not SOURCES["eodhd"].configured):
+            continue
+        asked.add(name)
+        record_as = name  # "own" is recorded under the real source
+        symbol = ""
         try:
-            symbol = symbol_of()
+            symbol = _symbol_for(db, instrument, step) or ""
             if not symbol:
+                _record(db, instrument, record_as, "", "no_symbol", "Kein Symbol bei dieser Quelle bekannt.")
                 continue
-            points = _history(name, symbol, start, latest=latest)
+            got = _history(name, symbol, start)
+        except Paused as exc:
+            errors.append(exc)
+            _record(db, instrument, record_as, symbol, "paused", str(exc))
+            continue
+        except RateLimited as exc:
+            errors.append(exc)
+            _record(db, instrument, record_as, symbol, "throttled", str(exc))
+            continue
         except PriceSourceError as exc:
             errors.append(exc)
+            _record(db, instrument, record_as, symbol, "error", str(exc))
             continue
-        source_name = name
-        if name != primary:
+        _record(db, instrument, record_as, symbol, "ok" if got else "empty", "" if got else "Keine neuen Kurse.", got)
+        points, used = got, name
+        if name not in (primary, "onvista_quote") and f"{name}_symbol" not in (instrument.details or {}):
             details = dict(instrument.details or {})
             details[f"{name}_symbol"] = symbol
             instrument.details = details
-            log.info("used %s%s as fallback for %s", name, " quote" if latest else "", instrument.price_symbol)
+        if name != primary:
+            log.info("used %s as fallback for %s", name, instrument.price_symbol)
         break
+    db.commit()  # keep the protocol even if nothing worked
     if points is None:
-        messages = list(dict.fromkeys(str(e) for e in errors)) or ["Keine Kursquelle hat geantwortet."]
+        messages = list(dict.fromkeys(str(e) for e in errors)) or ["Keine aktive Kursquelle kennt dieses Wertpapier."]
         error_type = RateLimited if any(isinstance(e, RateLimited) for e in errors) else PriceSourceError
         raise error_type(" · ".join(messages))
     if not points:
@@ -192,12 +271,54 @@ def sync_instrument(db: Session, instrument: Instrument, full: bool = False) -> 
         if has_prices and not full:
             raise PriceSourceError(f"Währung der Kurse ({quote_currency}) passt nicht zum Wertpapier ({instrument.currency}).")
         instrument.currency = quote_currency
-    rows = [{"instrument_id": instrument.id, "date": p.date, "close": p.close, "source": source_name} for p in points]
+    rows = [{"instrument_id": instrument.id, "date": p.date, "close": p.close, "source": used} for p in points]
     stmt = insert(Price).values(rows)
     db.execute(stmt.on_conflict_do_update(index_elements=["instrument_id", "date"], set_={"close": stmt.excluded.close, "source": stmt.excluded.source}))
     db.commit()
     cache.bump()
     return len(rows)
+
+
+def overview(db: Session) -> dict:
+    """Per instrument with an automatic source: every step's last attempt and where the latest price came from."""
+    instruments = db.scalars(select(Instrument).where(Instrument.price_source != "manual").order_by(Instrument.name)).all()
+    fetches: dict[int, dict[str, PriceFetch]] = {}
+    for f in db.scalars(select(PriceFetch)).all():
+        fetches.setdefault(f.instrument_id, {})[f.source] = f
+    latest = {
+        r.instrument_id: (r.date, r.source)
+        for r in db.execute(
+            select(Price.instrument_id, Price.date, Price.source).distinct(Price.instrument_id).order_by(Price.instrument_id, Price.date.desc())
+        ).all()
+    }
+    out = []
+    for inst in instruments:
+        last = latest.get(inst.id)
+        out.append(
+            {
+                "id": inst.id,
+                "name": inst.name,
+                "isin": inst.isin,
+                "own": inst.price_source,
+                "last_date": last[0] if last else None,
+                "last_source": last[1] if last else None,
+                "fetches": {k: fetch_out(f) for k, f in fetches.get(inst.id, {}).items()},
+            }
+        )
+    return {"instruments": out}
+
+
+def fetch_out(f: PriceFetch) -> dict:
+    return {
+        "source": f.source,
+        "symbol": f.symbol,
+        "status": f.status,
+        "message": f.message,
+        "count": f.count,
+        "latest_date": f.latest_date,
+        "attempted_at": f.attempted_at,
+        "last_ok_at": f.last_ok_at,
+    }
 
 
 def switch_to_onvista(db: Session) -> dict:

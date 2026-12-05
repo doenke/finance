@@ -372,6 +372,23 @@ def test_eodhd_fallback_in_sync(client, monkeypatch):
         sync.sync_all(db)
     assert sum(c.startswith("/api/search/") for c in calls) == 1  # looked up once
     assert sum(c.startswith("/api/eod/") for c in calls) == 2
+    # transparency: every step's last attempt, and where the latest price came from
+    ov = client.get("/api/prices/overview").json()
+    (row,) = ov["instruments"]
+    assert row["last_source"] == "eodhd" and row["last_date"] == "2026-12-04"
+    assert row["fetches"]["onvista"]["status"] == "paused" and "Pause" in row["fetches"]["onvista"]["message"]
+    assert row["fetches"]["eodhd"]["status"] == "ok" and row["fetches"]["eodhd"]["symbol"] == "DEKAG.F@EUR"
+    assert "onvista_quote" not in row["fetches"]  # not needed
+    assert "onvista" in client.get("/api/prices/status").json()["paused"]
+    # priorities: only EODHD -> onvista is not even asked
+    res = client.put("/api/prices/chain", json={"order": ["eodhd", "nonsense", "eodhd"]}, headers=ORIGIN)
+    assert res.json()["order"] == ["eodhd"] and [s["enabled"] for s in res.json()["steps"]][:2] == [True, False]
+    assert client.put("/api/prices/chain", json={"order": []}, headers=ORIGIN).status_code == 422
+    sync._paused.clear()
+    assert client.post(f"/api/prices/instruments/{row['id']}", headers=ORIGIN).status_code == 200
+    fetches = client.get(f"/api/prices/instruments/{row['id']}/fetches").json()["fetches"]
+    assert fetches["onvista"]["status"] == "paused"  # unchanged from before, not asked again
+    assert any(e["action"] == "Reihenfolge der Kursquellen geändert" for e in client.get("/api/audit").json()["items"])
 
 
 def test_retry_only_failed(client, monkeypatch):
