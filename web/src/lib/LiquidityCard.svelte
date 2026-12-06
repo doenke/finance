@@ -77,7 +77,7 @@
       {#each i.positions! as p (p.instrument_id)}
         <li>
           <span class="name">
-            <span class="ellipsis" title={p.name}>{p.name}</span>
+            <a href="/wertpapiere/{p.instrument_id}" class="ellipsis" title={p.name}>{p.name}</a>
             <span class="muted small">
               <span class="money">{formatNumber(p.quantity)}</span> Stk.{#if p.price_missing} · ohne Kurs{/if}
             </span>
