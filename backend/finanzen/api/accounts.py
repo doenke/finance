@@ -876,6 +876,20 @@ def update_instrument(instrument_id: int, data: InstrumentIn, request: Request, 
     return instrument_out(db, instrument)
 
 
+@router.get("/instruments/{instrument_id}/view")
+def instrument_detail_view(instrument_id: int, period: str = "1Y", db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Holding across all accounts, price and value history and trades for the detail page."""
+    from ..services.instrument_view import instrument_view
+    from ..services.performance import PERIODS
+
+    instrument = db.get(Instrument, instrument_id)
+    if instrument is None:
+        raise HTTPException(404, "Wertpapier nicht gefunden")
+    if period not in PERIODS:
+        raise HTTPException(422, "Unbekannter Zeitraum")
+    return instrument_view(db, instrument, period)
+
+
 @router.get("/instruments/{instrument_id}/prices", response_model=list[PriceOut])
 def list_prices(instrument_id: int, limit: int = Query(default=100, le=5000), db: Session = Depends(get_db)) -> list[PriceOut]:
     rows = db.scalars(select(Price).where(Price.instrument_id == instrument_id).order_by(Price.date.desc()).limit(limit)).all()

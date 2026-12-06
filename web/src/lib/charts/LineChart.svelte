@@ -7,6 +7,12 @@
     points: { date: string; value: number | null }[];
     dashed?: boolean;
   }
+  /** Event on the time axis, e.g. a purchase; drawn as a small triangle at the bottom of the plot. */
+  export interface Marker {
+    date: string;
+    kind: 'up' | 'down' | 'neutral';
+    label: string;
+  }
 
   let {
     series,
@@ -15,8 +21,18 @@
     zeroLine = false,
     area = false,
     ariaLabel = 'Diagramm',
-    money = false
-  }: { series: Series[]; format: (v: number) => string; height?: number; zeroLine?: boolean; area?: boolean; ariaLabel?: string; money?: boolean } = $props();
+    money = false,
+    markers = []
+  }: {
+    series: Series[];
+    format: (v: number) => string;
+    height?: number;
+    zeroLine?: boolean;
+    area?: boolean;
+    ariaLabel?: string;
+    money?: boolean;
+    markers?: Marker[];
+  } = $props();
 
   let width = $state(0);
   let hover = $state<number | null>(null);
@@ -89,7 +105,7 @@
 
   function dateLabel(iso: string, spanDays: number): string {
     const [yy, mm, dd] = iso.split('-');
-    return spanDays > 400 ? `${mm}/${yy.slice(2)}` : `${dd}.${mm}.`;
+    return spanDays > 300 ? `${mm}/${yy.slice(2)}` : `${dd}.${mm}.`;
   }
   const spanDays = $derived(dates.length > 1 ? (Date.parse(dates[dates.length - 1]) - Date.parse(dates[0])) / 86400000 : 0);
 
@@ -99,6 +115,25 @@
     if (dates.length < 2) return;
     const i = Math.round(((px - plotLeft) / plotW) * (dates.length - 1));
     hover = Math.max(0, Math.min(dates.length - 1, i));
+  }
+
+  // markers grouped by the chart index they fall on (last sampled date on or before the marker)
+  const markerIndex = $derived.by(() => {
+    const out = new Map<number, Marker[]>();
+    if (!dates.length) return out;
+    for (const m of markers) {
+      if (m.date < dates[0] || m.date > dates[dates.length - 1]) continue;
+      let i = dates.length - 1;
+      while (i > 0 && dates[i] > m.date) i--;
+      out.set(i, [...(out.get(i) ?? []), m]);
+    }
+    return out;
+  });
+  const markerY = $derived(pad.top + plotH - 2);
+  function triangle(i: number, kind: Marker['kind']): string {
+    const cx = x(i);
+    const b = markerY;
+    return kind === 'down' ? `M${cx - 5},${b - 9}L${cx + 5},${b - 9}L${cx},${b}Z` : `M${cx - 5},${b}L${cx + 5},${b}L${cx},${b - 9}Z`;
   }
 
   const lastLabels = $derived(
@@ -131,8 +166,12 @@
       <text x={x(i)} y={height - 6} class="tick" text-anchor={i === 0 ? 'start' : i === dates.length - 1 ? 'end' : 'middle'}>{dateLabel(dates[i], spanDays)}</text>
     {/each}
     {#each series as s (s.key)}
-      {#if area}<path d={areaPath(s.points)} fill={s.color} opacity="0.12" />{/if}
+      {#if area && !s.dashed}<path d={areaPath(s.points)} fill={s.color} opacity="0.12" />{/if}
       <path d={path(s.points)} fill="none" stroke={s.color} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray={s.dashed ? '5 4' : undefined} />
+    {/each}
+    {#each [...markerIndex] as [i, ms] (i)}
+      {@const kind = ms.some((m) => m.kind === 'up') && ms.some((m) => m.kind === 'down') ? 'neutral' : ms[0].kind}
+      <path d={triangle(i, kind)} class="marker {kind}"><title>{ms.map((m) => m.label).join('\n')}</title></path>
     {/each}
     {#if hover !== null}
       <line x1={x(hover)} x2={x(hover)} y1={pad.top} y2={pad.top + plotH} class="cross" />
@@ -153,6 +192,9 @@
           <span class="tlabel">{s.label}</span>
           <strong class:money>{s.points[hover]?.value !== null && s.points[hover]?.value !== undefined ? format(s.points[hover].value as number) : '–'}</strong>
         </div>
+      {/each}
+      {#each markerIndex.get(hover) ?? [] as m, k (k)}
+        <div class="tmark {m.kind}">{m.label}</div>
       {/each}
     </div>
   {/if}
@@ -249,6 +291,29 @@
   }
   .trow strong {
     font-variant-numeric: tabular-nums;
+  }
+  .marker {
+    stroke: var(--surface);
+    stroke-width: 1;
+  }
+  .marker.up {
+    fill: var(--pos);
+  }
+  .marker.down {
+    fill: var(--neg);
+  }
+  .marker.neutral {
+    fill: var(--muted);
+  }
+  .tmark {
+    margin-top: 4px;
+    font-size: 0.8rem;
+  }
+  .tmark.up {
+    color: var(--pos);
+  }
+  .tmark.down {
+    color: var(--neg);
   }
   .sr-only {
     position: absolute;

@@ -248,6 +248,15 @@ Kaufposten frei wird. Gerechnet wird nach FIFO. Dazu kommen deine Verkäufe
 nach Jahr – getrennt in steuerpflichtig und steuerfrei, mit Hinweis auf die
 Freigrenze von 1.000 €.
 
+**Seite eines Wertpapiers:** Ein Klick auf eine Position – im Depot, in der
+Übersicht oder unter Steuern – öffnet die Seite des Wertpapiers. Oben siehst du
+Bestand, Wert, Einstand und Kursgewinn über alle Depots zusammen, darunter den
+**Kursverlauf** und den **Wert deiner Position** mit dem eingesetzten Geld –
+Käufe und Verkäufe sind als kleine Dreiecke markiert, Zeitraum wählbar, beim
+Wert mit IZF und TTWROR. Es folgen alle **Transaktionen** als Tabelle (aus
+allen Depots). Kurse, Kursquellen und Stammdaten sind eingeklappt, damit die
+Seite übersichtlich bleibt.
+
 **Mehr zu einem Wertpapier:** Das kleine Pfeil-Symbol neben jeder Position (und
 der Link auf der Wertpapierseite) öffnet die Seite des Papiers bei der
 **Deutschen Börse** – mit Kursverlauf, Kennzahlen und Stammdaten. Finanzen findet
