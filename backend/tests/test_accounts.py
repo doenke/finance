@@ -70,6 +70,21 @@ def test_depot_positions(client):
     assert D(positions[0]["income"]) == D("3.20")
     assert D(client.get(f"/api/accounts/{did}").json()["value"]) == D("600.00")
 
+    # Detail page: holding over all accounts, history and trades
+    second = create(client, "/api/accounts", {"name": "Depot 2", "kind": "depot"})
+    create(client, f"/api/accounts/{second['id']}/trades", {"date": "2024-03-01", "type": "buy", "instrument_id": etf["id"], "quantity": "2", "price": "85"})
+    view = client.get(f"/api/instruments/{etf['id']}/view?period=ALL").json()
+    h = view["holding"]
+    assert D(h["quantity"]) == 8 and D(h["value"]) == D("800.00")
+    assert [a["account"] for a in h["accounts"]] == ["Depot", "Depot 2"]
+    assert [t["type"] for t in view["trades"]] == ["dividend", "sell", "buy", "buy"]
+    assert view["trades"][1]["account"] == "Depot"
+    assert view["prices"][0]["date"] == "2024-01-10" and D(view["prices"][-1]["close"]) == 100
+    assert view["values"][0]["date"] == "2024-01-10" and D(view["values"][-1]["value"]) == D("800.00")
+    assert view["returns"]["irr"] is not None
+    assert client.get(f"/api/instruments/{etf['id']}/view?period=XX").status_code == 422
+    assert client.get("/api/instruments/99999/view").status_code == 404
+
 
 def test_metal_unit_conversion(client):
     login(client)
