@@ -81,6 +81,18 @@ def put_chain(data: ChainIn, db: Session = Depends(get_db)) -> dict[str, Any]:
     return _chain(db)
 
 
+@router.get("/limits")
+def get_limits() -> dict[str, Any]:
+    """Remaining quota per source, where the source tells it (only EODHD does; onvista and Yahoo publish no limits)."""
+    eodhd = SOURCES["eodhd"]
+    if not eodhd.configured:
+        return {"eodhd": None}
+    try:
+        return {"eodhd": eodhd.usage()}
+    except PriceSourceError as exc:
+        return {"eodhd": {"error": str(exc)}}
+
+
 @router.get("/overview")
 def get_overview(db: Session = Depends(get_db)) -> dict[str, Any]:
     return {**sync_service.overview(db), **_chain(db)}

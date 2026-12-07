@@ -32,8 +32,8 @@ STEPS = {
     "onvista_quote": "onvista – aktueller Kurs",
 }
 STEP_HINTS = {
-    "onvista": "Kursverlauf, Wertpapier per ISIN gesucht",
-    "yahoo": "nur mit Yahoo-Symbol am Wertpapier",
+    "onvista": "Kursverlauf, Wertpapier per ISIN gesucht; nennt kein Kontingent",
+    "yahoo": "nur mit Yahoo-Symbol am Wertpapier; nennt kein Kontingent",
     "eodhd": "braucht EODHD_API_TOKEN, 20 Abrufe am Tag kostenlos",
     "onvista_quote": "nur der letzte und vorletzte Kurs",
 }
