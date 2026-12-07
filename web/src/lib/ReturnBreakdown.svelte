@@ -1,10 +1,10 @@
 <script lang="ts">
-  // Return per account (ranked by IRR) and how each account adds up to the household's total return.
+  // Return per account (ranked by plain return in the period) and how each account adds up to the household's total return.
   import { TERMS } from './Term.svelte';
   import Info from './Info.svelte';
   import { api } from './api.ts';
-  import { flattenBreakdown, rankByIrr, type Breakdown } from './returns.ts';
-  import { formatPercent, toNumber } from './format.ts';
+  import { flattenBreakdown, rankByReturn, type Breakdown } from './returns.ts';
+  import { formatDate, formatPercent, toNumber } from './format.ts';
   import Money from './Money.svelte';
   import PeriodPicker from './PeriodPicker.svelte';
 
@@ -48,8 +48,10 @@
   // Depots and crypto accounts appear with their single positions; fees and taxes without a position
   // stay as one line per account so that the waterfall still adds up.
   const rows = $derived(flattenBreakdown(data?.items ?? []));
-  const ranked = $derived(rankByIrr(rows));
-  const maxIrr = $derived(Math.max(0.0001, ...ranked.map((r) => Math.abs(pc(r.irr) ?? 0))));
+  const ranked = $derived(rankByReturn(rows));
+  // IZF and TTWROR are yearly figures; for shorter spans they would only extrapolate
+  const longPeriod = $derived(!!data?.from && (Date.parse(data.to) - Date.parse(data.from)) / 86400000 >= 364);
+  const maxIrr = $derived(Math.max(0.0001, ...ranked.map((r) => Math.abs(pc(r.ret) ?? 0))));
 
   // Waterfall: positive contributions first (largest first), then negative ones.
   const steps = $derived.by(() => {
@@ -78,18 +80,19 @@
 {:else if data && data.items.length}
   <section class="card stack" aria-busy={loading}>
     <div class="row head">
-      <h2>Rendite je Anlage<Info>Sortiert nach IZF pro Jahr – eurer persönlichen Rendite inklusive des Zeitpunkts der Ein- und Auszahlungen. Depots und Krypto erscheinen
+      <h2>Rendite je Anlage<Info>Sortiert nach dem Gewinn im Zeitraum, geteilt durch das durchschnittlich eingesetzte Kapital – also wie viel ihr mit der Anlage
+      verdient habt, ohne Hochrechnung aufs Jahr. Bei Anlagen, die erst im Zeitraum dazukamen, zählt die Zeit seit dem Kauf. Depots und Krypto erscheinen
       mit ihren einzelnen Positionen; Kosten und Steuern ohne Position stehen unten in der Zusammensetzung. <br /><br />{TERMS.izf}<br /><br />{TERMS.ttwror}</Info></h2>
       {#if showPeriod}<PeriodPicker bind:value={period} />{/if}
     </div>
 
     <ul class="ranking">
       {#each ranked as i (i.key)}
-        {@const v = pc(i.irr)}
+        {@const v = pc(i.ret)}
         <li>
           <div class="label">
             <a href={i.href} title={i.name}>{i.name}</a>
-            <span class="muted small">{i.sub}</span>
+            <span class="muted small">{i.sub}{#if i.since} · seit {formatDate(i.since)}{/if}</span>
           </div>
           <div class="bar-wrap" aria-hidden="true">
             <div class="axis"></div>
@@ -99,7 +102,7 @@
           </div>
           <strong class="irr num" class:pos-text={(v ?? 0) > 0} class:neg-text={(v ?? 0) < 0}>{v === null ? '–' : formatPercent(v)}</strong>
           <span class="details muted small">
-            TTWROR {pctText(i.ttwror_pa ?? i.ttwror)} · Gewinn <Money value={i.gain} cents={false} colored />
+            Gewinn <Money value={i.gain} cents={false} colored />{#if !i.since && longPeriod} · IZF {pctText(i.irr)} p. a. · TTWROR {pctText(i.ttwror_pa ?? i.ttwror)}{/if}
           </span>
         </li>
       {/each}

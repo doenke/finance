@@ -180,7 +180,20 @@ def test_breakdown_positions(client):
     assert Dec(pos["Fällt"]["gain"]) == Dec("-100")
     assert sum(Dec(p["gain"]) for p in item["positions"]) == Dec(item["gain"])
     assert abs(sum(Dec(p["contribution"]) for p in item["positions"]) - Dec(item["contribution"])) < Dec("1e-12")
-    assert [p["name"] for p in item["positions"]] == ["Steigt", "Fällt"]  # best IRR first
+    assert [p["name"] for p in item["positions"]] == ["Steigt", "Fällt"]  # best first
+    # 120 / ~990 (the dividend paid out halfway lowers the average capital), nothing extrapolated
+    assert abs(Dec(pos["Steigt"]["simple_return"]) - Dec("0.1212")) < Dec("0.0001")
+    assert pos["Steigt"]["since"] is None  # held for the whole period
+
+    # bought a week ago with +1.2 %: IRR extrapolates to ~+86 % p. a., the plain return stays at +1.2 %
+    new = post("/api/instruments", {"kind": "etf", "name": "Neu"})["id"]
+    post(f"/api/accounts/{depot}/trades", {"date": "2025-12-25", "type": "buy", "instrument_id": new, "quantity": "100", "price": "100"})
+    post(f"/api/instruments/{new}/prices", {"date": "2026-01-01", "close": "101.2"})
+    res = client.get("/api/performance/breakdown", params={"period": "1Y", "to": "2026-01-01"}).json()
+    neu = next(p for p in res["items"][0]["positions"] if p["name"] == "Neu")
+    assert Dec(neu["irr"]) > Dec("0.5")
+    assert abs(Dec(neu["simple_return"]) - Dec("0.012")) < Dec("0.0001")
+    assert neu["since"] == "2025-12-25"
 
 
 def test_position_compare(client):

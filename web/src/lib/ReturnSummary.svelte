@@ -1,11 +1,12 @@
 <script lang="ts">
-  // Compact return block for the overview: one line of key figures and the best and weakest positions.
+  // Compact return block for the overview: one line of key figures for the period and the best and weakest
+  // positions of the last 12 months, by plain return (gain / capital, never extrapolated to a year).
   import Term from './Term.svelte';
   import { api } from './api.ts';
-  import { formatPercent, toNumber } from './format.ts';
+  import { formatDate, formatPercent, toNumber } from './format.ts';
   import Money from './Money.svelte';
   import PeriodPicker from './PeriodPicker.svelte';
-  import { flattenBreakdown, rankByIrr, type Breakdown } from './returns.ts';
+  import { flattenBreakdown, rankByReturn, type Breakdown } from './returns.ts';
 
   let {
     personId = null,
@@ -13,6 +14,7 @@
     showPeriod = true
   }: { personId?: number | null; period?: string; showPeriod?: boolean } = $props();
   let data = $state<Breakdown | null>(null);
+  let yearData = $state<Breakdown | null>(null);
 
   $effect(() => {
     const p = period;
@@ -22,8 +24,15 @@
       .then((d) => (data = d))
       .catch(() => (data = null));
   });
+  $effect(() => {
+    const person = personId;
+    api
+      .get<Breakdown>(`/api/performance/breakdown?period=1Y${person !== null ? `&person_id=${person}` : ''}`)
+      .then((d) => (yearData = d))
+      .catch(() => (yearData = null));
+  });
 
-  const ranked = $derived(rankByIrr(flattenBreakdown(data?.items ?? [])).filter((r) => r.irr !== null));
+  const ranked = $derived(rankByReturn(flattenBreakdown(yearData?.items ?? [])).filter((r) => r.ret !== null));
   const best = $derived(ranked.slice(0, 3));
   const worst = $derived(ranked.length > 3 ? ranked.slice(-Math.min(3, ranked.length - 3)).reverse() : []);
   const pc = (v: string | null | undefined) => (v === null || v === undefined ? null : toNumber(v) * 100);
@@ -50,6 +59,7 @@
       <div><span class="muted">Eingesetzt (Ø)</span><strong><Money value={t.avg_capital} cents={false} /></strong></div>
     </div>
     {#if best.length}
+      <p class="muted small cap">Positionen nach Gewinn der letzten 12 Monate – bei jüngeren seit dem Kauf, nichts hochgerechnet.</p>
       <div class="lists">
         {#each [{ title: 'Am besten', rows: best }, { title: 'Am schwächsten', rows: worst }] as col (col.title)}
           {#if col.rows.length}
@@ -57,11 +67,11 @@
               <h3>{col.title}</h3>
               <ul>
                 {#each col.rows as r (r.key)}
-                  {@const v = pc(r.irr) ?? 0}
+                  {@const v = pc(r.ret) ?? 0}
                   <li>
-                    <span class="name"><a href={r.href}>{r.name}</a><span class="muted small">{r.sub}</span></span>
+                    <span class="name"><a href={r.href}>{r.name}</a><span class="muted small">{r.sub}{#if r.since} · seit {formatDate(r.since)}{/if}</span></span>
                     <span class="val">
-                      <strong class:pos={v > 0} class:neg={v < 0}>{pctText(r.irr)}</strong>
+                      <strong class:pos={v > 0} class:neg={v < 0}>{pctText(r.ret)}</strong>
                       <span class="small"><Money value={r.gain} cents={false} colored /></span>
                     </span>
                   </li>
@@ -157,6 +167,9 @@
   }
   .neg {
     color: var(--neg);
+  }
+  .cap {
+    margin: 0 0 -4px;
   }
   .more {
     color: var(--accent-strong);
