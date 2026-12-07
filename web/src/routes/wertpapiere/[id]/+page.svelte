@@ -8,7 +8,6 @@
   import { label, loadMeta, meta } from '#lib/meta.svelte.ts';
   import Money from '#lib/Money.svelte';
   import PeriodPicker from '#lib/PeriodPicker.svelte';
-  import Term from '#lib/Term.svelte';
   import PriceSourceField from '#lib/PriceSourceField.svelte';
   import { shortDate, sourceLabel, STATUS_LABELS, when, type Chain, type Fetch } from '#lib/priceSources.ts';
 
@@ -51,7 +50,14 @@
     trades: ViewTrade[];
     prices: { date: string; close: string | null }[];
     values: { date: string; value: string; invested: string }[];
-    returns: { gain: string; irr: string | null; ttwror: string | null } | null;
+    returns: { gain: string; plain: Plain | null } | null;
+    year: Plain | null;
+  }
+  /** gain and return without extrapolation; `since` = first purchase inside the span */
+  interface Plain {
+    gain: string;
+    return: string | null;
+    since: string | null;
   }
   let view = $state<View | null>(null);
   let period = $state('1Y');
@@ -215,6 +221,13 @@
             <strong><Money value={h.gain} cents={false} colored /></strong>
             {#if h.gain_pct !== null}<span class="small" class:pos={toNumber(h.gain) > 0} class:neg={toNumber(h.gain) < 0}>{pct(h.gain_pct)}</span>{/if}
           </div>
+          {#if view.year}
+            <div>
+              <span class="muted">{view.year.since ? `Seit ${formatDate(view.year.since)}` : 'Letzte 12 Monate'}</span>
+              <strong><Money value={view.year.gain} cents={false} colored /></strong>
+              {#if view.year.return !== null}<span class="small" class:pos={toNumber(view.year.return) > 0} class:neg={toNumber(view.year.return) < 0}>{pct(view.year.return)}</span>{/if}
+            </div>
+          {/if}
           {#if h.price}
             <div>
               <span class="muted">Kurs</span><strong><Money value={h.price} currency={instrument.currency} /></strong>
@@ -257,11 +270,13 @@
           </p>
         {:else}
           <LineChart series={valueSeries} format={(v) => formatMoney(v, 'EUR', false)} money area {markers} ariaLabel="Wert der Position" />
-          {#if view.returns}
+          {#if view.returns?.plain}
+            {@const r = view.returns.plain}
             <p class="muted small facts">
-              <span>Gewinn im Zeitraum <strong><Money value={view.returns.gain} cents={false} colored /></strong></span>
-              <span><Term term="izf" /> <strong class:pos={toNumber(view.returns.irr) > 0} class:neg={toNumber(view.returns.irr) < 0}>{pct(view.returns.irr)}</strong></span>
-              <span><Term term="ttwror" /> <strong>{pct(view.returns.ttwror)}</strong></span>
+              <span>
+                Gewinn {r.since ? `seit ${formatDate(r.since)}` : 'im Zeitraum'} <strong><Money value={r.gain} cents={false} colored /></strong>
+                {#if r.return !== null}(<strong class:pos={toNumber(r.return) > 0} class:neg={toNumber(r.return) < 0}>{pct(r.return)}</strong>){/if}
+              </span>
             </p>
           {/if}
         {/if}

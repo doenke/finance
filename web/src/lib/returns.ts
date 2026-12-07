@@ -10,6 +10,10 @@ export interface BreakdownPosition {
   ttwror: string | null;
   ttwror_pa: string | null;
   contribution: string | null;
+  /** gain / average capital while invested, not extrapolated */
+  simple_return: string | null;
+  /** first day invested, if nothing was held at the start of the period */
+  since: string | null;
   sold: boolean;
 }
 export interface BreakdownItem {
@@ -27,6 +31,8 @@ export interface BreakdownItem {
   avg_capital: string;
   contribution: string | null;
   weight: string | null;
+  simple_return: string | null;
+  since: string | null;
 }
 export interface Breakdown {
   from: string | null;
@@ -44,6 +50,9 @@ export interface ReturnRow {
   ttwror_pa: string | null;
   gain: string;
   contribution: string | null;
+  /** gain / average capital while invested, not extrapolated ("how much did I earn") */
+  ret: string | null;
+  since: string | null;
   /** fees and taxes of a depot that belong to no position */
   rest: boolean;
   /** no gain and no return in the period (e.g. a current account) */
@@ -57,7 +66,7 @@ export function flattenBreakdown(items: BreakdownItem[]): ReturnRow[] {
   for (const i of items) {
     const href = `/konten/${i.account_id}`;
     if (!i.positions?.length) {
-      out.push({ key: `a${i.account_id}`, name: i.name, sub: i.kind_label, href, irr: i.irr, ttwror: i.ttwror, ttwror_pa: i.ttwror_pa, gain: i.gain, contribution: i.contribution, rest: false, quiet: isQuiet(i.gain, i.irr) });
+      out.push({ key: `a${i.account_id}`, name: i.name, sub: i.kind_label, href, irr: i.irr, ttwror: i.ttwror, ttwror_pa: i.ttwror_pa, gain: i.gain, contribution: i.contribution, ret: i.simple_return, since: i.since, rest: false, quiet: isQuiet(i.gain, i.irr) });
       continue;
     }
     let gain = toNumber(i.gain);
@@ -67,12 +76,14 @@ export function flattenBreakdown(items: BreakdownItem[]): ReturnRow[] {
         key: `p${i.account_id}-${p.instrument_id}`,
         name: p.name,
         sub: `${i.name}${p.sold ? ' · verkauft' : ''}`,
-        href,
+        href: `/wertpapiere/${p.instrument_id}`,
         irr: p.irr,
         ttwror: p.ttwror,
         ttwror_pa: p.ttwror_pa,
         gain: p.gain,
         contribution: p.contribution,
+        ret: p.simple_return,
+        since: p.since,
         rest: false,
         quiet: isQuiet(p.gain, p.irr)
       });
@@ -80,7 +91,7 @@ export function flattenBreakdown(items: BreakdownItem[]): ReturnRow[] {
       contribution -= toNumber(p.contribution);
     }
     if (Math.abs(gain) >= 0.5)
-      out.push({ key: `r${i.account_id}`, name: `${i.name}: Kosten & Steuern`, sub: 'ohne Position', href, irr: null, ttwror: null, ttwror_pa: null, gain: String(gain), contribution: String(contribution), rest: true, quiet: false });
+      out.push({ key: `r${i.account_id}`, name: `${i.name}: Kosten & Steuern`, sub: 'ohne Position', href, irr: null, ttwror: null, ttwror_pa: null, gain: String(gain), contribution: String(contribution), ret: null, since: null, rest: true, quiet: false });
   }
   return out;
 }
@@ -90,4 +101,11 @@ export function rankByIrr(rows: ReturnRow[]): ReturnRow[] {
   return rows
     .filter((r) => !r.rest && !r.quiet)
     .sort((a, b) => (a.irr === null ? 1 : 0) - (b.irr === null ? 1 : 0) || toNumber(b.irr) - toNumber(a.irr));
+}
+
+/** Ranking by the plain return (best first); rows without a return last. */
+export function rankByReturn(rows: ReturnRow[]): ReturnRow[] {
+  return rows
+    .filter((r) => !r.rest && !r.quiet)
+    .sort((a, b) => (a.ret === null ? 1 : 0) - (b.ret === null ? 1 : 0) || toNumber(b.ret) - toNumber(a.ret));
 }

@@ -82,6 +82,9 @@ def test_depot_positions(client):
     assert view["prices"][0]["date"] == "2024-01-10" and D(view["prices"][-1]["close"]) == 100
     assert view["values"][0]["date"] == "2024-01-10" and D(view["values"][-1]["value"]) == D("800.00")
     assert view["returns"]["irr"] is not None
+    # gain without extrapolation: price 100 vs. cost; the year figure only covers the last 12 months
+    assert view["returns"]["plain"]["since"] == "2024-01-10"
+    assert view["year"]["since"] is None and D(view["year"]["gain"]) == 0
     assert client.get(f"/api/instruments/{etf['id']}/view?period=XX").status_code == 422
     assert client.get("/api/instruments/99999/view").status_code == 404
 

@@ -246,6 +246,39 @@ def _avg_capital(agg: Aggregate, base: date, end: date) -> Decimal:
     return capital
 
 
+def plain_return(agg: Aggregate, base: date, end: date) -> tuple[Decimal | None, date | None]:
+    """Return over (base, end] without extrapolation: gain / average capital while something was invested.
+
+    Unlike `_avg_capital` the capital is averaged over the time the money was actually invested, so a position
+    bought a week ago is measured against its purchase cost. Returns (return, first day of investment if nothing
+    was invested on the base day).
+    """
+    if not agg.dates or end <= base:
+        return None, None
+    i = max(0, (base - agg.dates[0]).days)
+    last = len(agg.dates) - 1
+    if i >= last:
+        return None, None
+    eff = i
+    if agg.values[i] == ZERO:
+        k = next((k for k in range(i + 1, last + 1) if agg.flows[k] or agg.values[k]), None)
+        if k is None:
+            return None, None
+        eff = k - 1
+    span = (agg.dates[last] - agg.dates[eff]).days
+    if span <= 0:
+        return None, None
+    capital = agg.values[eff]
+    for k in range(eff + 1, last + 1):
+        if agg.flows[k]:
+            weight = min(span, (agg.dates[last] - agg.dates[k]).days + 1)
+            capital += agg.flows[k] * Decimal(weight) / Decimal(span)
+    if capital <= 0:
+        return None, None
+    gain = agg.values[last] - agg.values[i] - sum(agg.flows[i + 1 :], ZERO)
+    return gain / capital, (agg.dates[eff + 1] if agg.values[i] == ZERO else None)
+
+
 def _position_returns(db: Session, account: Account, share: Decimal, base: date, end: date) -> list[dict]:
     """Return of each position of a holdings account over (base, end], scaled to the person's share."""
     ctx = Context(db)
@@ -258,6 +291,7 @@ def _position_returns(db: Session, account: Account, share: Decimal, base: date,
             continue  # nothing held in the period
         agg = Aggregate(s.dates, values, flows, values, [ZERO] * len(values), {}, s.first)
         r = returns_for(agg, base)
+        simple, since = plain_return(agg, base, end)
         instrument = ctx.instrument(iid)
         out.append(
             {
@@ -271,10 +305,12 @@ def _position_returns(db: Session, account: Account, share: Decimal, base: date,
                 "ttwror": r.ttwror,
                 "ttwror_pa": r.ttwror_pa,
                 "avg_capital": _avg_capital(agg, base, end),
+                "simple_return": simple,
+                "since": since,
                 "sold": values[-1] == 0,
             }
         )
-    out.sort(key=lambda p: (p["irr"] is None, -(p["irr"] or ZERO)))
+    out.sort(key=lambda p: (p["simple_return"] is None, -(p["simple_return"] or ZERO)))
     return out
 
 
@@ -299,6 +335,7 @@ def breakdown(db: Session, person_id: int | None, period: str = "1Y", end: date 
             continue
         r = returns_for(agg, base)
         capital = _avg_capital(agg, base, end)
+        simple, since = plain_return(agg, base, end)
         if r.start_value == 0 and r.end_value == 0 and r.net_flows == 0:
             continue
         kind = kinds.KINDS.get(account.kind)
@@ -319,6 +356,8 @@ def breakdown(db: Session, person_id: int | None, period: str = "1Y", end: date 
                 "ttwror": r.ttwror,
                 "ttwror_pa": r.ttwror_pa,
                 "avg_capital": capital,
+                "simple_return": simple,
+                "since": since,
             }
         )
     total_gain = sum((i["gain"] for i in items), ZERO)

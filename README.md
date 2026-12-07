@@ -187,7 +187,11 @@ und Geräten), Benachrichtigungen, Haushalt & Banken (auch Kategorien), Kurse
 Die **Übersicht** beantwortet „Wo stehen wir?“: Nettovermögen mit der
 Veränderung seit Vormonat und Jahresbeginn, verfügbar und gebunden, der
 Verlauf und kurz die Rendite – Gewinn, IZF und TTWROR mit euren drei besten
-und schwächsten Anlagen.
+und schwächsten Anlagen. Die Liste zeigt, was ihr in den letzten 12 Monaten
+mit einer Anlage verdient habt, in Euro und in Prozent des eingesetzten
+Geldes. Hochgerechnet wird nichts: Ein ETF, den du vor einer Woche gekauft
+hast, steht mit seinen +1,2 % seit dem Kauf da, nicht mit einer Jahresrendite
+von 86 %.
 
 Oben rechts zeigt eine **Ampel**, wie aktuell eure Daten sind. Fährst du mit
 der Maus darüber (am Handy: antippen), siehst du, was einen Blick braucht –
@@ -223,7 +227,9 @@ und siehst jede Position mit Stückzahl, aktuellem Wert und Gewinn in Prozent;
 STAK-Anteile stehen direkt als eine Zeile da.
 
 Unter **Anlagen** zeigt **Rendite je Anlage**, was welche Anlage bringt – sortiert
-nach IZF pro Jahr, mit TTWROR und Gewinn daneben – und woraus sich eure
+nach dem Gewinn im Zeitraum in Prozent des eingesetzten Geldes, ohne
+Hochrechnung (Anlagen, die erst im Zeitraum dazukamen, zählen ab dem Kauf);
+IZF und TTWROR stehen daneben, sobald der Zeitraum mindestens ein Jahr umfasst – und woraus sich eure
 Gesamtrendite zusammensetzt: Jede Anlage steuert ihren Gewinn in Euro und in
 Prozentpunkten bei, die Balken addieren sich zur Gesamtrendite des gewählten
 Zeitraums (Standard: ein Jahr). Depots und Krypto stehen dort nicht als
@@ -253,7 +259,8 @@ Freigrenze von 1.000 €.
 Bestand, Wert, Einstand und Kursgewinn über alle Depots zusammen, darunter den
 **Kursverlauf** und den **Wert deiner Position** mit dem eingesetzten Geld –
 Käufe und Verkäufe sind als kleine Dreiecke markiert, Zeitraum wählbar, beim
-Wert mit IZF und TTWROR. Es folgen alle **Transaktionen** als Tabelle (aus
+Wert mit dem Gewinn im Zeitraum. Oben steht außerdem, was das Papier in den
+letzten 12 Monaten gebracht hat (bei jüngeren Käufen: seit dem Kauf). Es folgen alle **Transaktionen** als Tabelle (aus
 allen Depots). Kurse, Kursquellen und Stammdaten sind eingeklappt, damit die
 Seite übersichtlich bleibt.
 

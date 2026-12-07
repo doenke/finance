@@ -1,6 +1,6 @@
 """Everything the detail page of an instrument shows: holding across all accounts, price and value history, trades."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Account, Instrument, Price, Trade
 from .fx import FxConverter
-from .performance import _result_dict, period_start, sample_indices
+from .performance import Aggregate, _result_dict, period_start, plain_return, sample_indices
 from .returns import compute_returns
 from .series import Context, day_range, position_series
 from .valuation import holdings_value, position_value
@@ -61,6 +61,31 @@ def _holding(db: Session, instrument: Instrument, accounts: list[Account], on: d
     }
 
 
+def _position_flows(ctx: Context, accounts: list[Account], iid: int, start: date, end: date) -> tuple[list[date], list[Decimal], list[Decimal]]:
+    days = day_range(start, end)
+    values = [ZERO] * len(days)
+    flows = [ZERO] * len(days)
+    for account in accounts:
+        series = position_series(ctx, account, start, end).get(iid)
+        if series is None:
+            continue
+        for k in range(len(days)):
+            values[k] += series.values[k]
+            flows[k] += series.flows[k]
+    return days, values, flows
+
+
+def _plain(days: list[date], values: list[Decimal], flows: list[Decimal], base: date, end: date) -> dict | None:
+    """Gain and return over (base, end] without extrapolation (see performance.plain_return)."""
+    agg = Aggregate(days, values, flows, values, [ZERO] * len(days), {}, None)
+    ratio, since = plain_return(agg, base, end)
+    i = max(0, (base - days[0]).days)
+    gain = values[-1] - values[i] - sum(flows[i + 1 :], ZERO)
+    if ratio is None and gain == ZERO:
+        return None
+    return {"gain": gain.quantize(CENT), "return": ratio, "since": since}
+
+
 def instrument_view(db: Session, instrument: Instrument, period: str, end: date | None = None) -> dict:
     end = end or date.today()
     trades = db.scalars(select(Trade).where(Trade.instrument_id == instrument.id).order_by(Trade.date.desc(), Trade.id.desc())).all()
@@ -94,30 +119,27 @@ def instrument_view(db: Session, instrument: Instrument, period: str, end: date 
         "prices": [],
         "values": [],
         "returns": None,
+        "year": None,
     }
     if not starts:
         return out
     inception = min(starts)
     base = period_start(period, end, inception)
-    days = day_range(max(base, inception), end)
+    days = day_range(max(base, inception - timedelta(days=1)), end)
     out["from"] = days[0]
 
     ctx = Context(db)
     prices = ctx.price_series(instrument.id)
     closes = [prices.at(d) for d in days]
-    idx = sample_indices(len(days))
-    out["prices"] = [{"date": days[k], "close": closes[k]} for k in idx]
+    first_close = next((k for k, c in enumerate(closes) if c is not None), len(days))
+    out["prices"] = [{"date": days[k], "close": closes[k]} for k in (first_close + j for j in sample_indices(len(days) - first_close))]
 
     if accounts and first_trade is not None and first_trade <= end:
-        values = [ZERO] * len(days)
-        flows = [ZERO] * len(days)
-        for account in accounts:
-            series = position_series(ctx, account, days[0], end).get(instrument.id)
-            if series is None:
-                continue
-            for k in range(len(days)):
-                values[k] += series.values[k]
-                flows[k] += series.flows[k]
+        # last 12 months for the key figure (a day earlier so the base day has a value)
+        year_base = period_start("1Y", end, first_trade)
+        ydays, yvalues, yflows = _position_flows(ctx, accounts, instrument.id, year_base, end)
+        out["year"] = _plain(ydays, yvalues, yflows, year_base, end)
+        _, values, flows = _position_flows(ctx, accounts, instrument.id, days[0], end)
         invested, running = [], values[0]
         for k, f in enumerate(flows):
             if k:
@@ -128,8 +150,8 @@ def instrument_view(db: Session, instrument: Instrument, period: str, end: date 
         if lead < len(days):
             out["values"] = [
                 {"date": days[k], "value": values[k], "invested": invested[k].quantize(CENT)}
-                for k in sample_indices(len(days))
-                if k >= lead
+                for k in (lead + j for j in sample_indices(len(days) - lead))
             ]
             out["returns"] = _result_dict(compute_returns(days, values, flows))
+            out["returns"]["plain"] = _plain(days, values, flows, days[0], end)
     return out
