@@ -21,6 +21,14 @@
   let dirty = $state(false);
   let error = $state('');
   let info = $state('');
+  interface Usage {
+    daily_limit?: number | null;
+    used?: number;
+    remaining?: number | null;
+    extra?: number;
+    error?: string;
+  }
+  let limits = $state<{ eodhd: Usage | null } | null>(null);
 
   async function load() {
     try {
@@ -32,7 +40,11 @@
     } catch (e) {
       error = (e as Error).message;
     }
+    // quota is shown when the source tells it; a failure here must not hide the rest
+    limits = await api.get<{ eodhd: Usage | null }>('/api/prices/limits').catch(() => null);
   }
+
+  const n = (v: number | null | undefined) => (v ?? 0).toLocaleString('de-DE');
 
   $effect(() => {
     void reload;
@@ -85,6 +97,17 @@
             <span class="muted small block">
               {s.hint}{#if s.key === 'eodhd' && !chain?.eodhd}{' '}– nicht eingerichtet{/if}{#if chain?.paused[s.key]}{' '}– Pause bis {when(chain.paused[s.key])}{/if}
             </span>
+            {#if s.key === 'eodhd' && limits?.eodhd}
+              {@const u = limits.eodhd}
+              {#if u.error}
+                <span class="small block neg">Kontingent nicht abrufbar: {u.error}</span>
+              {:else}
+                <span class="small block quota">
+                  Heute noch <strong class:neg={u.remaining === 0}>{n(u.remaining)}</strong> von {n(u.daily_limit)} Abrufen
+                  · <strong>{n(u.extra)}</strong> Zusatzabrufe
+                </span>
+              {/if}
+            {/if}
           </span>
         </label>
         <span class="arrows">
@@ -161,6 +184,12 @@
   }
   p.small {
     margin: 0;
+  }
+  .quota {
+    margin-top: 2px;
+  }
+  .neg {
+    color: var(--neg);
   }
   .block {
     display: block;

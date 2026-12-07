@@ -7,7 +7,8 @@ The free plan has 20 calls per day: a search (once per instrument, remembered) a
 
 import logging
 import threading
-from datetime import date
+import time
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 
@@ -45,9 +46,44 @@ class EodhdSource:
         self._client: httpx.Client | None = None
         self._lock = threading.Lock()
         self.token = ""
+        self._usage: tuple[float, dict] | None = None
 
     def configure(self, token: str) -> None:
         self.token = (token or "").strip()
+        self._usage = None
+
+    def usage(self, max_age: float = 60.0) -> dict:
+        """Calls left today and extra calls (the user endpoint costs no API call).
+
+        EODHD resets the daily counter at midnight GMT, but only with the first request after it:
+        a counter from an earlier day therefore means nothing has been used today.
+        """
+        now = time.monotonic()
+        if self._usage and now - self._usage[0] < max_age:
+            return self._usage[1]
+        data = self._get("/user")
+        if not isinstance(data, dict):
+            raise PriceSourceError("EODHD antwortet nicht wie erwartet.")
+
+        def num(key: str) -> int | None:
+            try:
+                return int(float(data.get(key)))
+            except (TypeError, ValueError):
+                return None
+
+        limit, used, extra = num("dailyRateLimit"), num("apiRequests") or 0, num("extraLimit") or 0
+        counted_on = str(data.get("apiRequestsDate") or "")[:10]
+        if counted_on != datetime.now(UTC).date().isoformat():
+            used = 0
+        out = {
+            "daily_limit": limit,
+            "used": used,
+            "remaining": max(0, limit - used) if limit is not None else None,
+            "extra": extra,
+            "plan": data.get("subscriptionType") or "",
+        }
+        self._usage = (now, out)
+        return out
 
     @property
     def configured(self) -> bool:
@@ -59,6 +95,7 @@ class EodhdSource:
         with self._lock:
             if self._client is None:
                 self._client = httpx.Client(headers={"Accept": "application/json"}, timeout=20.0, transport=self._transport)
+            self._usage = None  # every call changes the counter
             try:
                 res = self._client.get(f"{BASE}{path}", params={**(params or {}), "api_token": self.token, "fmt": "json"})
             except httpx.HTTPError as exc:

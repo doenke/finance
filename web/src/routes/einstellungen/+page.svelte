@@ -158,12 +158,17 @@
 
   async function startSync() {
     starting = true;
+    const before = sync?.finished_at;
     await api.post('/api/prices/sync');
-    setTimeout(async () => {
-      await loadSync();
-      sourcesReload++;
-      starting = false;
-    }, 4000);
+    // poll until the run is finished (at most ~5 minutes), then refresh status, sources and quotas
+    for (let i = 0; i < 150; i++) {
+      await new Promise((r) => setTimeout(r, i ? 2000 : 1000));
+      await loadSync().catch(() => {});
+      if (!sync?.running && sync?.finished_at !== before) break;
+      if (i % 5 === 4) sourcesReload++;
+    }
+    sourcesReload++;
+    starting = false;
   }
 
   onMount(() => {

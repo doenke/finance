@@ -162,7 +162,10 @@ der kostenlose mit 20 Abrufen am Tag reicht für ein normales Depot –, trag
 ihn als `EODHD_API_TOKEN` in die `.env` ein und schieb EODHD in der
 Reihenfolge nach vorn, wenn du es zuerst fragen willst. Finanzen findet das
 Wertpapier dort über die ISIN und merkt es sich. Sind die Abrufe des Tages
-aufgebraucht, geht es mit der nächsten Quelle weiter.
+aufgebraucht, geht es mit der nächsten Quelle weiter. Wie viele Abrufe dir
+heute noch bleiben und wie viele Zusatzabrufe du hast, steht in den
+Einstellungen direkt bei EODHD; nach jedem Kursabruf aktualisiert sich die
+Zahl. onvista und Yahoo nennen kein Kontingent.
 In den Einstellungen siehst du außerdem für jedes Wertpapier, woher der letzte
 Kurs kam und was jede Quelle beim letzten Versuch gemeldet hat – etwa „zu
 viele Anfragen“ bei onvista und „Kurse bis 04.12.“ bei EODHD. Auf der Seite

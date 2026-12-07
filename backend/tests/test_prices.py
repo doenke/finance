@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
 import httpx
@@ -315,6 +315,8 @@ def eodhd_transport(calls, status=200):
             return httpx.Response(status, text="API Rate Limit Exceeded")
         if request.url.path.startswith("/api/search/"):
             return httpx.Response(200, json=EODHD_SEARCH)
+        if request.url.path == "/api/user":
+            return httpx.Response(200, json={"apiRequests": 7, "apiRequestsDate": datetime.now(UTC).date().isoformat(), "dailyRateLimit": 20, "extraLimit": 100, "subscriptionType": "free"})
         if request.url.path.startswith("/api/eod/"):
             return httpx.Response(200, json=[{"date": "2026-12-03", "close": 101.5}, {"date": "2026-12-04", "close": 102.25}])
         return httpx.Response(404)
@@ -337,6 +339,14 @@ def test_eodhd_adapter():
     points = src.history("DEKAG.F@EUR", date(2026, 12, 1), date(2026, 12, 5))
     assert [(p.date, p.close, p.currency) for p in points] == [(date(2026, 12, 3), D("101.500000"), "EUR"), (date(2026, 12, 4), D("102.250000"), "EUR")]
     assert split_symbol("BTC-EUR.CC") == ("BTC-EUR.CC", "EUR") and split_symbol("TSLA.US") == ("TSLA.US", "USD")
+    # quota: cached for a minute, every other call invalidates it
+    calls.clear()
+    assert src.usage() == {"daily_limit": 20, "used": 7, "remaining": 13, "extra": 100, "plan": "free"}
+    src.usage()
+    assert calls == ["/api/user"]
+    src.history("DEKAG.F@EUR", date(2026, 12, 1), date(2026, 12, 5))
+    src.usage()
+    assert calls == ["/api/user", "/api/eod/DEKAG.F", "/api/user"]
     limited = EodhdSource(transport=eodhd_transport([], status=402))
     limited.configure("geheim")
     with pytest.raises(RateLimited, match="aufgebraucht"):
@@ -368,6 +378,7 @@ def test_eodhd_fallback_in_sync(client, monkeypatch):
     monkeypatch.setattr(sync, "sync_fx", lambda db: None)
     login(client)
     assert "eodhd" in [s["key"] for s in client.get("/api/prices/sources").json()]  # selectable once a key is set
+    assert client.get("/api/prices/limits").json()["eodhd"]["remaining"] == 13
     assert client.get("/api/prices/status").json()["eodhd"] is True
     with client.app.state.sessionmaker() as db:
         inst = Instrument(kind="fund", name="Deka-ESG Gesundheit TF", isin="DE0009771980", price_source="auto", details={"onvista_symbol": "FUND:123"}, currency="EUR")
