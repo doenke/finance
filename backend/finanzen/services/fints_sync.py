@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import logging
+import re
 import threading
 import time
 import unicodedata
@@ -30,6 +31,22 @@ from ..config import Settings
 from ..models import Account, BalanceSnapshot, BankLogin, Instrument, Price, Trade, Transaction
 from ..secrets import SecretsError, decrypt
 from .holdings import TradeIn, build_positions
+
+ISIN_RE = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
+
+
+def _fix_mt535_parser() -> None:
+    """python-fints reads ':35B:ISIN <isin>|/DE/<wkn>|<name>' with a greedy pattern: a name over two lines
+    (DKB: 'XTR.(IE)-MSCI EMERGING MARKETS' + 'REG. SHARES 1C USD O.N.') puts the WKN into the ISIN and drops the
+    first half of the name. Group 1 is the ISIN, group 3 the full name (lines joined by '|')."""
+    try:
+        from fints.utils import MT535_Miniparser
+    except ImportError:  # pragma: no cover - fints is a dependency
+        return
+    MT535_Miniparser.re_identification = re.compile(r"^:35B:ISIN\s([^|]+?)\s*(?:\|(/[^|]*))?\|(.*)$")
+
+
+_fix_mt535_parser()
 
 log = logging.getLogger("finanzen.fints")
 
@@ -498,6 +515,8 @@ def _friendly_error(exc: Exception, messages: list[tuple[str, str]] | None = Non
         return str(exc)
     if isinstance(exc, UnicodeEncodeError):
         return "Anmeldename oder Kunden-ID enthält Zeichen, die per FinTS nicht übertragen werden können. Nimm die Legitimations-ID aus dem Online-Banking."
+    if name == "DataError" or name.endswith("DataRightTruncation"):
+        return "Die Bank hat Daten geliefert, die Finanzen nicht speichern konnte. Details stehen im Log des Servers."
     if name == "FinTSUnsupportedOperation":
         return "Die Bank bietet diese Abfrage per FinTS nicht an."
     return explained or f"Fehler beim Abruf ({name})."
@@ -725,8 +744,10 @@ def apply_holdings(db: Session, account: Account, holdings: list[Any]) -> dict:
     differences = []
     booked = 0
     for h in holdings or []:
-        isin = (getattr(h, "ISIN", None) or "").upper()
-        name = getattr(h, "name", None) or isin
+        raw_isin = (getattr(h, "ISIN", None) or "").upper()
+        found = ISIN_RE.search(raw_isin)  # the bank's identification may carry more than the ISIN
+        isin = found.group(0) if found else ""
+        name = " ".join(str(getattr(h, "name", None) or "").replace("|", " ").split()) or isin or raw_isin[:40]
         pieces = _dec(getattr(h, "pieces", 0))
         price = getattr(h, "market_value", None)
         price_day = getattr(h, "valuation_date", None) or date.today()
@@ -763,7 +784,7 @@ def apply_holdings(db: Session, account: Account, holdings: list[Any]) -> dict:
         if our_qty != pieces:
             differences.append({"instrument_id": instrument.id, "name": instrument.name, "isin": isin, "bank": str(pieces), "ours": str(our_qty), "price": str(_dec(price)) if price is not None else None})
     # Positions we hold but the bank doesn't list anymore
-    bank_isins = {(getattr(h, "ISIN", "") or "").upper() for h in holdings or []}
+    bank_isins = {m.group(0) for h in holdings or [] if (m := ISIN_RE.search((getattr(h, "ISIN", "") or "").upper()))}
     for iid, pos in positions.items():
         inst = db.get(Instrument, iid)
         if pos.quantity > 0 and inst and inst.isin and inst.isin not in bank_isins and not empty:
