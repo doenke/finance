@@ -216,6 +216,30 @@ def test_full_flow_with_tan_choice_init_tan_and_holdings(fints_client):
     assert client.post(f"/api/accounts/{depot_id}/reconcile", headers=ORIGIN).json()["created"] == 1
     assert D(client.get(f"/api/accounts/{depot_id}/positions").json()[0]["quantity"]) == 15
 
+    # DKB: python-fints left the WKN in the ISIN for names over two lines -> still matched, no DataError
+    scenario["holdings"] = [SimpleNamespace(ISIN="IE00B4L5Y983|/DE/A0RPWH", name="ISHSIII-CORE MSCI WORLD|U.ETF REG. SHS", market_value=101, value_symbol="EUR", valuation_date=date.today(), pieces=15.0, total_value=0, acquisitionprice=80)]
+    job = client.post(f"/api/bank-logins/{bank['id']}/sync", json={"pin": "1234"}, headers=ORIGIN).json()
+    job = wait_for(client, job["id"], {"done", "error"})
+    assert job["status"] == "done" and "error" not in job["result"]["accounts"][-1], job
+    assert client.get(f"/api/accounts/{depot_id}").json()["details"]["fints_differences"] == []
+
+
+def test_mt535_name_over_two_lines():
+    from fints.utils import MT535_Miniparser
+
+    import finanzen.services.fints_sync  # noqa: F401 - fixes the parser
+
+    lines = [
+        ":16R:FIN", ":35B:ISIN IE00BTJRMP35", "/DE/DBX0KJ", "XTR.(IE)-MSCI EMERGING MARKETS", "REG. SHARES 1C USD O.N.",
+        ":93B::AGGR//UNIT/200,", ":19A::HOLD//EUR15249,2", ":16S:FIN",
+        ":16R:FIN", ":35B:ISIN US88160R1014|TESLA INC.", ":93B::AGGR//UNIT/77,", ":19A::HOLD//EUR1,", ":16S:FIN", "-",
+    ]
+    holdings = MT535_Miniparser().parse(lines)
+    assert [(h.ISIN, h.name, h.pieces) for h in holdings] == [
+        ("IE00BTJRMP35", "XTR.(IE)-MSCI EMERGING MARKETS|REG. SHARES 1C USD O.N.", 200.0),
+        ("US88160R1014", "TESLA INC.", 77.0),
+    ]
+
 
 def test_decoupled_wrong_pin_and_stored_pin(fints_client):
     client, scenario = fints_client
