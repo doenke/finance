@@ -171,7 +171,8 @@ Kurs kam und was jede Quelle beim letzten Versuch gemeldet hat – etwa „zu
 viele Anfragen“ bei onvista und „Kurse bis 04.12.“ bei EODHD. Auf der Seite
 des Wertpapiers steht dasselbe noch einmal, und jeder Kurs zeigt seine Quelle.
 Die Historie ab dem ersten Kauf wird sofort geladen, danach kommt jeden
-Werktag um 23:30 Uhr der Schlusskurs dazu. Kurse, die älter als drei
+Tag um 23:30 Uhr der Schlusskurs dazu – auch am Wochenende, damit Krypto
+aktuell bleibt. Kurse, die älter als drei
 Handelstage sind, werden als „veraltet“ markiert.
 
 Jedes Konto gehört einer Person oder mehreren mit Anteilen. Finanzen zeigt
