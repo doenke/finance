@@ -74,3 +74,19 @@ def test_old_bank_sync_is_red(client):
         data = freshness(db, TODAY)
     bank_item = next(i for i in data["items"] if i["area"] == "bank")
     assert bank_item["status"] == "red" and data["status"] == "red"
+
+
+def test_bank_wanting_a_tan_is_flagged(client):
+    login(client)
+    with client.app.state.sessionmaker() as db:
+        bank = Bank(name="DKB", blz="12030000", server_url="https://banking.example.org")
+        db.add(bank)
+        db.flush()
+        bl = BankLogin(bank_id=bank.id, username="anna", last_sync_at=datetime(2026, 11, 25, tzinfo=UTC), needs_tan=True, last_error="TAN")
+        db.add(bl)
+        db.flush()
+        db.add(Account(name="DKB Depot", kind="depot", asset_class="securities", bank_login_id=bl.id, details={}))
+        db.commit()
+        data = freshness(db, TODAY)
+    item = next(i for i in data["items"] if i["area"] == "bank")
+    assert item["status"] == "yellow" and "TAN" in item["message"] and item["login_id"] == bl.id
