@@ -1,6 +1,7 @@
 <script lang="ts">
   // Traffic light: how current is the data? Details on hover (desktop) or tap (phone).
-  import { api } from './api.ts';
+  import { api, type BankLogin } from './api.ts';
+  import FintsDialog from './FintsDialog.svelte';
   import { formatDate } from './format.ts';
 
   interface Item {
@@ -11,6 +12,7 @@
     message: string;
     url: string;
     account_id?: number;
+    login_id?: number;
     confirmable?: boolean;
   }
   interface Data {
@@ -24,6 +26,10 @@
   let pinned = $state(false);
   let root: HTMLElement | undefined = $state();
   let busy = $state<number | null>(null);
+  // own bank logins: only the owner may fetch (the bank asks them for the TAN)
+  let logins = $state<BankLogin[]>([]);
+  let syncing = $state<BankLogin | null>(null);
+  let fetched = false;
 
   async function load() {
     try {
@@ -31,6 +37,16 @@
     } catch {
       data = null;
     }
+    logins = (await api.get<BankLogin[]>('/api/bank-logins').catch(() => [] as BankLogin[])).filter((l) => l.mine);
+  }
+
+  const loginOf = (i: Item) => (i.login_id ? logins.find((l) => l.id === i.login_id) : undefined);
+
+  function fetchBank(login: BankLogin) {
+    pinned = false;
+    open = false;
+    fetched = false;
+    syncing = login;
   }
   $effect(() => {
     load();
@@ -77,12 +93,22 @@
                   <a href={i.url}>{i.name}</a>
                   <span class="muted small">{AREA[i.area]} · {i.message}</span>
                 </span>
-                {#if i.confirmable && i.account_id}
+                {#if loginOf(i)}
+                  <button class="mini" onclick={() => fetchBank(loginOf(i)!)} title="Umsätze und Stände jetzt bei der Bank abrufen">Abrufen</button>
+                {:else if i.confirmable && i.account_id}
                   <button class="mini" disabled={busy === i.account_id} onclick={() => confirm(i)} title="Seit dem letzten Stand hat sich nichts geändert">Stimmt so</button>
                 {/if}
               </li>
             {/each}
           </ul>
+        {/if}
+        {#if logins.length}
+          <div class="fetch">
+            <span class="muted small">Bank abrufen:</span>
+            {#each logins as l (l.id)}
+              <button class="mini" onclick={() => fetchBank(l)}>{l.name}</button>
+            {/each}
+          </div>
         {/if}
         <p class="rules muted">
           Grün: Kurse ≤ 3 Handelstage, Bankabrufe ≤ 7 Tage, Krypto-Kurse ≤ 2 Tage, Haushaltskonten per Import ≤ 35 Tage (Sparkonten ≤ 95), Depots und ihre
@@ -92,6 +118,20 @@
       </div>
     {/if}
   </span>
+{/if}
+
+{#if syncing}
+  <FintsDialog
+    login={syncing}
+    kind="sync"
+    onclose={() => {
+      syncing = null;
+      // new transactions and holdings change every figure on the page: reload it after a successful fetch
+      if (fetched) location.reload();
+      else load();
+    }}
+    ondone={() => (fetched = true)}
+  />
 {/if}
 
 <style>
@@ -131,6 +171,15 @@
   .pill.red .dot,
   .dot.red {
     background: #dc2626;
+  }
+  .fetch {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 10px 0 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
   }
   .pop {
     position: absolute;

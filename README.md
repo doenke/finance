@@ -207,6 +207,11 @@ Quartal), Renten und Immobilien ein Jahr. Depots und Krypto ohne Bankabruf
 (Finanzen erkennt ihn an den monatlichen Käufen), erwartet die Ampel jeden
 Monat eine neue Ausführung – egal ob das Depot per Bankabruf oder per CSV
 kommt. Gelb heißt „etwa doppelt so alt wie erwartet“, Rot „noch älter“.
+Deine eigenen Bankzugänge rufst du direkt in der Ampel ab: „Abrufen“ steht bei
+jedem Bankabruf, der einen Blick braucht, und unten gibt es für jeden deiner
+Zugänge einen Knopf. Praktisch für Banken wie die DKB, die bei jedem Abruf
+eine Bestätigung in der App verlangen – der nächtliche Abruf kann das nicht,
+die Ampel zeigt es dann an.
 
 Alles Weitere zur Rendite steht unter **Anlagen**: die Rendite eurer Anlagen
 als **TTWROR** (wie gut die Anlagen selbst gelaufen sind, egal wann ihr Geld

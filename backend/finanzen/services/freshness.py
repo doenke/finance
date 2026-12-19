@@ -70,7 +70,9 @@ def freshness(db: Session, today: date | None = None) -> dict:
         message = f"zuletzt abgerufen am {_de(last)}" if last else "noch nie abgerufen"
         if bl.last_error and status == GREEN:
             status = YELLOW
-        if bl.last_error:
+        if bl.needs_tan:
+            message += " – die Bank verlangt eine TAN, bitte von Hand abrufen"
+        elif bl.last_error:
             message += " – beim letzten Abruf gab es Fehler"
         items.append({"area": "bank", "name": bl.name, "status": status, "last": last, "message": message, "url": "/banken", "login_id": bl.id})
 
