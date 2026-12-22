@@ -226,7 +226,7 @@ Geplant sind später:
 | N-BT-04 | Konfiguration nur über Env (`.env.example` mit Kommentaren): `PUBLIC_URL`, `PORT`, `TZ`, OIDC-Werte, `SESSION_KEY`, `SECRETS_KEY` (PIN-Verschlüsselung), `FINTS_PRODUCT_ID`, SMTP, VAPID-Schlüssel, Kursquellen-API-Keys. |
 | N-BT-05 | Unkonventioneller Port aus 30000–49151, innen und außen gleich. |
 | N-BT-06 | Versionierung x.yy.zzz (`versions.json`, `scripts/version.mjs`), sichtbar in der App und im Healthcheck. CI baut, testet, macht einen Smoke-Test und pusht das Image. |
-| N-BT-07 | Hintergrundjobs (Kursabruf, automatischer Bankabruf, Backup, Benachrichtigungen) laufen im Container mit eingebautem Scheduler; Zeiten konfigurierbar. |
+| N-BT-07 | Hintergrundjobs (Kursabruf, automatischer Bankabruf, Backup, Benachrichtigungen) laufen im Container mit eingebautem Scheduler; Zeiten als Cron-Ausdruck konfigurierbar, Wochentage wie bei Cron üblich (1-5 = Montag bis Freitag). |
 
 ### 5.3 Oberfläche und Qualität
 

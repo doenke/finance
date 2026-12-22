@@ -11,21 +11,58 @@ from .services.sync import run_sync_job
 
 log = logging.getLogger("finanzen.scheduler")
 
+_WEEKDAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")  # position = number in a crontab
+
+
+def cron_weekdays(field: str) -> str:
+    """Weekday field of a crontab as names: APScheduler counts from Monday = 0, cron from Sunday = 0 (or 7)."""
+    if field == "*":
+        return field
+
+    def number(value: str) -> int:
+        n = _WEEKDAYS.index(value.lower()) if value.lower() in _WEEKDAYS else int(value)
+        if not 0 <= n <= 7:
+            raise ValueError(f"invalid weekday {value!r}")
+        return n
+
+    days: set[int] = set()
+    for part in field.split(","):
+        span, _, step = part.partition("/")
+        first, dash, last = span.partition("-")
+        if span == "*":
+            start, end = 0, 6
+        else:
+            start = number(first)
+            end = number(last) if dash else 6 if step else start
+            if end < start:  # across the end of the week, e.g. fri-mon
+                end += 7
+        days.update(d % 7 for d in range(start, end + 1, int(step) if step else 1))
+    return ",".join(_WEEKDAYS[d] for d in sorted(days))
+
+
+def cron_trigger(expression: str) -> CronTrigger:
+    """Trigger for a five-field crontab in Europe/Berlin with the usual weekday numbers (1-5 = Mon-Fri)."""
+    fields = expression.split()
+    if len(fields) != 5:
+        raise ValueError(f"expected 5 fields, got {len(fields)}")
+    fields[4] = cron_weekdays(fields[4])
+    return CronTrigger.from_crontab(" ".join(fields), timezone="Europe/Berlin")
+
 
 def start_scheduler(settings: Settings, make_session: sessionmaker) -> BackgroundScheduler:
     scheduler = BackgroundScheduler(timezone="Europe/Berlin")
     try:
-        trigger = CronTrigger.from_crontab(settings.price_sync_schedule, timezone="Europe/Berlin")
+        trigger = cron_trigger(settings.price_sync_schedule)
         scheduler.add_job(run_sync_job, trigger, args=[make_session], id="price_sync", max_instances=1, coalesce=True)
     except ValueError:
         log.error("invalid PRICE_SYNC_SCHEDULE %r – automatic price updates are off", settings.price_sync_schedule)
     try:
-        trigger = CronTrigger.from_crontab(settings.backup_schedule, timezone="Europe/Berlin")
+        trigger = cron_trigger(settings.backup_schedule)
         scheduler.add_job(run_backup_job, trigger, args=[settings, make_session], id="backup", max_instances=1, coalesce=True)
     except ValueError:
         log.error("invalid BACKUP_SCHEDULE %r – automatic backups are off", settings.backup_schedule)
     try:
-        trigger = CronTrigger.from_crontab(settings.fints_sync_schedule, timezone="Europe/Berlin")
+        trigger = cron_trigger(settings.fints_sync_schedule)
         scheduler.add_job(run_fints_job, trigger, args=[settings, make_session], id="fints_sync", max_instances=1, coalesce=True)
     except ValueError:
         log.error("invalid FINTS_SYNC_SCHEDULE %r – automatic bank sync is off", settings.fints_sync_schedule)
@@ -34,7 +71,7 @@ def start_scheduler(settings: Settings, make_session: sessionmaker) -> Backgroun
         ("REPORT_SCHEDULE", settings.report_schedule, run_report_job),
     ):
         try:
-            trigger = CronTrigger.from_crontab(schedule, timezone="Europe/Berlin")
+            trigger = cron_trigger(schedule)
             scheduler.add_job(func, trigger, args=[settings, make_session], id=name.lower(), max_instances=1, coalesce=True)
         except ValueError:
             log.error("invalid %s %r – the job is off", name, schedule)
