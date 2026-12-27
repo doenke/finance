@@ -611,7 +611,27 @@ def _sync(job: Job, client: Any, db: Session, login: BankLogin, account_ids: lis
             else:
                 entry["error"] = _friendly_error(exc)
         summary.append(entry)
+    _book_settled_buys(db, summary)  # after all accounts: the settlement is on a cash account
     return {"accounts": summary}
+
+
+def _book_settled_buys(db: Session, summary: list[dict]) -> None:
+    from .settled_buys import book_settled_buys
+
+    for entry in summary:
+        if not entry.get("differences"):
+            continue
+        account = db.get(Account, entry["account_id"])
+        try:
+            booked = book_settled_buys(db, account)
+            db.commit()
+        except Exception:  # noqa: BLE001 - the difference stays visible and can be booked by hand
+            db.rollback()
+            log.warning("matching the settlements of account %s failed", entry["account_id"], exc_info=True)
+            continue
+        if booked:
+            entry["booked_buys"] = booked
+            entry["differences"] -= booked
 
 
 def _fetch_transactions(job: Job, client: Any, sepa: Any, start: date, db: Session) -> list[Any]:
@@ -692,15 +712,15 @@ def apply_transactions(db: Session, account: Account, txs: list[Any]) -> int:
     # bookings that already came in another way (CSV import, entered by hand) are not added again
     others: list[Transaction] = []
     if rows:
-        from .dedupe import WINDOW, find_twin
+        from .dedupe import REFERENCE_WINDOW, find_twin
 
         days = [f["booking_date"] for _, f in rows]
         others = list(
             db.scalars(
                 select(Transaction).where(
                     Transaction.account_id == account.id,
-                    Transaction.booking_date >= min(days) - WINDOW,
-                    Transaction.booking_date <= max(days) + WINDOW,
+                    Transaction.booking_date >= min(days) - REFERENCE_WINDOW,
+                    Transaction.booking_date <= max(days) + REFERENCE_WINDOW,
                     (Transaction.external_id.is_(None)) | (~Transaction.external_id.like("fints:%")),
                 )
             ).all()

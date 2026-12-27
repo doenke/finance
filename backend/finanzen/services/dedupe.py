@@ -2,7 +2,9 @@
 
 Two bookings are the same when they are on the same account, have the same amount, are at most
 three days apart (booking vs. value date differ between sources) and share a word of the payee
-or the purpose (or both have none). Each booking matches at most one other.
+or the purpose (or both have none). With the same long reference (e.g. an order number) in both
+purposes they may be up to six days apart: CSV exports date a settlement by the trade, FinTS by the
+booking. Each booking matches at most one other.
 """
 
 import re
@@ -15,6 +17,8 @@ from sqlalchemy.orm import Session
 from ..models import Transaction
 
 WINDOW = timedelta(days=3)
+REFERENCE_WINDOW = timedelta(days=6)  # below a week, so weekly payments stay separate
+_REFERENCE = re.compile(r"(?<!\w)\d{12,}(?!\w)")
 _WORD = re.compile(r"[a-zäöüß0-9]{3,}")
 _NOISE = {"und", "der", "die", "das", "gmbh", "sagt", "danke", "herr", "frau", "sepa", "eref", "mref", "cred", "svwz", "abwa", "iban", "bic"}
 
@@ -32,7 +36,9 @@ def similar(a_cp: str, a_purpose: str, b_cp: str, b_purpose: str) -> bool:
 
 def find_twin(candidates: list[Transaction], used: set[int], day, amount: Decimal, counterparty: str, purpose: str) -> Transaction | None:
     for t in candidates:
-        if t.id in used or t.amount != amount or abs(t.booking_date - day) > WINDOW:
+        if t.id in used or t.amount != amount or abs(t.booking_date - day) > REFERENCE_WINDOW:
+            continue
+        if abs(t.booking_date - day) > WINDOW and not set(_REFERENCE.findall(t.purpose or "")) & set(_REFERENCE.findall(purpose)):
             continue
         if similar(t.counterparty or "", t.purpose or "", counterparty, purpose):
             return t
@@ -50,7 +56,7 @@ def remove_fints_duplicates(db: Session, account_id: int | None = None) -> int:
     for t in fetched:
         by_account.setdefault(t.account_id, []).append(t)
     for acc_id, rows in by_account.items():
-        lo, hi = rows[0].booking_date - WINDOW, rows[-1].booking_date + WINDOW
+        lo, hi = rows[0].booking_date - REFERENCE_WINDOW, rows[-1].booking_date + REFERENCE_WINDOW
         others = db.scalars(
             select(Transaction).where(
                 Transaction.account_id == acc_id,
