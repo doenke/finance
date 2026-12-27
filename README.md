@@ -345,8 +345,10 @@ CSV, Finanzen sagt dir das beim Abruf.
   TAN-Freigabe, siehst du unter Banken einen Hinweis.
 - **Depots:** Beim ersten Abruf übernimmt Finanzen den Bestand zum
   Einstandskurs laut Bank. Später zeigt es Abweichungen zwischen Bank und
-  deinen Transaktionen – meist fehlt ein Kauf – und bucht sie auf Wunsch als
-  Ein- oder Auslieferung.
+  deinen Transaktionen. Fehlt ein Kauf, zum Beispiel aus dem Sparplan, und ist
+  seine Wertpapierabrechnung auf dem Girokonto schon da (nach dem
+  Buchungstext der DKB), legt Finanzen ihn selbst an. Alles andere bucht es
+  auf Wunsch als Ein- oder Auslieferung.
 
 ### 6. Umsätze und Depots importieren
 

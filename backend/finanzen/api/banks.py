@@ -16,6 +16,7 @@ from ..db import get_db
 from ..models import Account, AccountOwner, Bank, BankLogin, Instrument, Trade, User
 from ..secrets import SecretsError, encrypt
 from ..services import fints_sync
+from ..services.settled_buys import book_settled_buys
 from ..services.valuation import latest_price
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
@@ -360,12 +361,12 @@ def unlink_account(account_id: int, db: Session = Depends(get_db)) -> dict[str, 
 
 @router.post("/accounts/{account_id}/reconcile")
 def reconcile(account_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Books the differences reported by the last FinTS sync as deliveries at the current price."""
+    """Books the differences reported by the last FinTS sync: as buys if their settlement is on a cash account, else as deliveries at the current price."""
     account = db.get(Account, account_id)
     if account is None:
         raise HTTPException(404, "Konto nicht gefunden")
+    created = book_settled_buys(db, account)
     diffs = (account.details or {}).get("fints_differences") or []
-    created = 0
     for d in diffs:
         delta = Decimal(d["bank"]) - Decimal(d["ours"])
         if delta == 0:

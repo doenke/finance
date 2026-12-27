@@ -109,7 +109,7 @@
             <li>{d.name}: laut Bank {d.bank}, bei Finanzen {d.ours}</li>
           {/each}
         </ul>
-        <p class="muted small">Meist fehlen noch Käufe oder Verkäufe. Trag sie als Transaktion nach – oder gleich die Differenz als Ein-/Auslieferung zum aktuellen Kurs buchen.</p>
+        <p class="muted small">Meist fehlen noch Käufe oder Verkäufe. Käufe übernimmt Finanzen selbst, sobald ihre Abrechnung auf dem Girokonto abgerufen ist. Sonst trag sie als Transaktion nach – oder buch die Differenz als Ein-/Auslieferung zum aktuellen Kurs.</p>
         <div><button class="btn" onclick={reconcile}>Differenz buchen</button></div>
       </section>
     {/if}
