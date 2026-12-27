@@ -54,13 +54,15 @@
   });
 
   const share = $derived(data?.available_share !== null && data?.available_share !== undefined ? toNumber(data.available_share) : null);
-  const available = $derived((data?.items ?? []).filter((i) => i.bucket === 'available'));
+  // Practically empty accounts are only noise here; they still count in the sums. Overdrafts stay visible.
+  const items = $derived((data?.items ?? []).filter((i) => Math.abs(toNumber(i.value)) >= 1));
+  const available = $derived(items.filter((i) => i.bucket === 'available'));
   const current = $derived(available.filter((i) => i.group === 'current'));
   const invested = $derived(available.filter((i) => i.group === 'invested'));
   const assets = $derived(data ? toNumber(data.available) + toNumber(data.bound) : 0);
   const shareOf = (v: string | undefined) => (assets > 0 && v !== undefined ? Math.max(0, toNumber(v)) / assets : 0);
-  const bound = $derived((data?.items ?? []).filter((i) => i.bucket === 'bound'));
-  const debts = $derived((data?.items ?? []).filter((i) => i.bucket === 'liability'));
+  const bound = $derived(items.filter((i) => i.bucket === 'bound'));
+  const debts = $derived(items.filter((i) => i.bucket === 'liability'));
   const yearsUntil = (d: string) => {
     const years = (new Date(d).getTime() - Date.now()) / (365.25 * 864e5);
     if (years < 1) {

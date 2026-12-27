@@ -195,7 +195,8 @@ und schwächsten Anlagen. Die Liste zeigt, was ihr in den letzten 12 Monaten
 mit einer Anlage verdient habt, in Euro und in Prozent des eingesetzten
 Geldes. Hochgerechnet wird nichts: Ein ETF, den du vor einer Woche gekauft
 hast, steht mit seinen +1,2 % seit dem Kauf da, nicht mit einer Jahresrendite
-von 86 %.
+von 86 %. Konten mit weniger als 1 € blendet die Übersicht aus, unter
+**Konten** findest du sie weiterhin.
 
 Oben rechts zeigt eine **Ampel**, wie aktuell eure Daten sind. Fährst du mit
 der Maus darüber (am Handy: antippen), siehst du, was einen Blick braucht –
