@@ -23,6 +23,7 @@ from ..models import Account, Instrument, OAuthClient, Person, Trade, Transactio
 from ..services import audit
 from ..services.pension import save_statement
 from ..services.performance import PERIODS, Scope, net_worth, performance
+from ..services.taxsearch import TOPIC_KEYS
 from .oauth import challenge_headers, require_bearer
 
 log = logging.getLogger("finanzen.mcp")
@@ -36,7 +37,9 @@ INSTRUCTIONS = (
     "Vor dem Anlegen eines Kontos mit list_accounts prüfen, ob es schon existiert. "
     "Altersvorsorge-Verträge: Konto der Art 'altersvorsorge', Wert aus der Jahresmitteilung per add_valuation, "
     "Beiträge per add_transaction mit kind 'contribution' (nur der Sparanteil, keine Kosten für Berufsunfähigkeit). "
-    "Steuern: get_tax_overview zeigt Freistellungsaufträge, Kapitalerträge je Bank und Hinweise (Schätzung, keine Steuerberatung)."
+    "Steuern: get_tax_overview zeigt Freistellungsaufträge, Kapitalerträge je Bank und Hinweise (Schätzung, keine Steuerberatung). "
+    "Für die Steuererklärung: get_tax_relevant_transactions (Kandidaten eines Jahres nach Thema), list_capital_income (Kapitalerträge einzeln, Anlage KAP) "
+    "und search_transactions (Buchungen über alle Konten suchen)."
 )
 
 
@@ -431,6 +434,63 @@ def t_get_tax_overview(db: Session, user: User, args: dict) -> Any:
     return data
 
 
+def _year(args: dict) -> int:
+    year = int(args["year"])
+    if not (2000 <= year <= date.today().year + 1):
+        raise ToolError("Ungültiges Jahr")
+    return year
+
+
+def t_search_transactions(db: Session, user: User, args: dict) -> Any:
+    from ..services.taxsearch import search
+
+    texts = args.get("any_of") or []
+    if isinstance(texts, str):
+        texts = [texts]
+    if args.get("query"):
+        texts = [args["query"], *texts]
+    start = date.fromisoformat(args["from"]) if args.get("from") else None
+    end = date.fromisoformat(args["to"]) if args.get("to") else None
+    if args.get("year"):
+        year = _year(args)
+        start = max(start or date.min, date(year, 1, 1))
+        end = min(end or date.max, date(year, 12, 31))
+    if args.get("account_id") and db.get(Account, int(args["account_id"])) is None:
+        raise ToolError("Konto nicht gefunden.")
+    category = args.get("category")
+    uncategorized = isinstance(category, str) and category.strip().lower() in ("ohne", "none")
+    return search(
+        db,
+        any_of=[str(t) for t in texts][:50],
+        start=start,
+        end=end,
+        account_id=int(args["account_id"]) if args.get("account_id") else None,
+        category_id=_category_id(db, category) if category and not uncategorized else None,
+        uncategorized=uncategorized,
+        kind=args.get("kind"),
+        direction=args.get("direction", "any"),
+        amount_min=Decimal(str(args["amount_min"])) if args.get("amount_min") not in (None, "") else None,
+        amount_max=Decimal(str(args["amount_max"])) if args.get("amount_max") not in (None, "") else None,
+        limit=max(1, min(int(args.get("limit") or 200), 1000)),
+        offset=max(0, int(args.get("offset") or 0)),
+    )
+
+
+def t_get_tax_relevant_transactions(db: Session, user: User, args: dict) -> Any:
+    from ..services.taxsearch import candidates
+
+    topics = args.get("topics") or None
+    if topics and (unknown := set(topics) - set(TOPIC_KEYS)):
+        raise ToolError(f"Unbekanntes Thema: {', '.join(sorted(unknown))}. Möglich: {', '.join(TOPIC_KEYS)}")
+    return candidates(db, _year(args), topics)
+
+
+def t_list_capital_income(db: Session, user: User, args: dict) -> Any:
+    from ..services.taxsearch import capital_income
+
+    return capital_income(db, _year(args))
+
+
 def t_set_exemption_orders(db: Session, user: User, args: dict) -> Any:
     from ..services import tax
 
@@ -543,6 +603,46 @@ TOOLS: dict[str, tuple[Callable, dict, bool, str]] = {
         _schema({"year": {"type": "integer", "description": "Steuerjahr, Standard: laufendes Jahr"}}),
         False,
         "Kapitalerträge und Steuern eines Jahres je Steuerpflichtigen und Bank: Freistellungsaufträge und Ausschöpfung (mit Prognose bis Jahresende und Vorschlag), Verlusttöpfe, Vorabpauschale, Hinweise für die Steuererklärung, steuerfrei mitnehmbare Gewinne. Schätzung, keine Steuerberatung.",
+    ),
+    "search_transactions": (
+        t_search_transactions,
+        _schema(
+            {
+                "query": {"type": "string", "description": "Suchtext; alle Wörter müssen in Empfänger oder Zweck vorkommen (auch als Wortteil, Groß-/Kleinschreibung egal)"},
+                "any_of": {"type": "array", "items": {"type": "string"}, "description": "Mehrere Suchtexte, einer davon muss passen, z. B. [\"spende\", \"unicef\"]"},
+                "year": {"type": "integer", "description": "Kalenderjahr der Buchung"},
+                "from": DATE,
+                "to": DATE,
+                "account_id": {"type": "integer", "description": "Standard: alle Konten"},
+                "category": {"type": ["string", "integer"], "description": "Name oder ID der Kategorie; „ohne“ = Buchungen ohne Kategorie"},
+                "kind": {"type": "string", "enum": list(kinds.TRANSACTION_KINDS)},
+                "direction": {"type": "string", "enum": ["in", "out", "any"]},
+                "amount_min": {**MONEY, "description": "Mindestbetrag ohne Vorzeichen"},
+                "amount_max": {**MONEY, "description": "Höchstbetrag ohne Vorzeichen"},
+                "limit": {"type": "integer", "description": "Standard 200, höchstens 1000"},
+                "offset": {"type": "integer", "description": "zum Weiterblättern: next_offset der vorigen Antwort"},
+            }
+        ),
+        False,
+        "Buchungen über alle Konten suchen und filtern, neueste zuerst, mit vollem Verwendungszweck, Konto und Kategorie sowie Anzahl und Summen über alle Treffer. Wertpapier-Buchungen: list_trades.",
+    ),
+    "get_tax_relevant_transactions": (
+        t_get_tax_relevant_transactions,
+        _schema(
+            {
+                "year": {"type": "integer", "description": "Steuerjahr"},
+                "topics": {"type": "array", "items": {"type": "string", "enum": TOPIC_KEYS}, "description": "Nur diese Themen; Standard: alle"},
+            },
+            ["year"],
+        ),
+        False,
+        "Für die Steuererklärung: Buchungen eines Jahres, die relevant sein können, nach Thema (Spenden, Versicherungen, Altersvorsorge, Handwerker und haushaltsnahe Dienste, Kinderbetreuung, Beruf, Krankheitskosten, Immobilie, Steuerzahlungen, Miete, Gehalt) mit Summen, dazu je Konto die Monate ohne Buchungen (Lücken). Kandidaten nach Stichwörtern, keine Steuerberatung.",
+    ),
+    "list_capital_income": (
+        t_list_capital_income,
+        _schema({"year": {"type": "integer", "description": "Steuerjahr"}}, ["year"]),
+        False,
+        "Kapitalerträge eines Jahres einzeln (Anlage KAP): Zinsen, Dividenden, Gewinne und Verluste, Vorabpauschale, einbehaltene Steuer, private Veräußerungsgeschäfte – je mit Datum, Konto, Bank, Steuerpflichtigem und Wertpapier. Summen je Bank: get_tax_overview.",
     ),
     "set_exemption_orders": (
         t_set_exemption_orders,

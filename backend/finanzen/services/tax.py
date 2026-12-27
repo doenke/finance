@@ -278,6 +278,8 @@ class Item:
     cat: str  # one of CATEGORIES, "withheld" or "private_gain"
     amount: Decimal
     forecast: bool = False
+    instrument_id: int | None = None
+    text: str = ""  # payee and purpose of a booking
 
 
 @dataclass
@@ -318,13 +320,14 @@ def _first_price_in(ctx: Context, inst: Instrument, year: int) -> Decimal | None
 def _cash_items(db: Session, account: Account) -> list[Item]:
     items = []
     for t in db.scalars(select(Transaction).where(Transaction.account_id == account.id)).all():
+        text = f"{t.counterparty or ''} {t.purpose or ''}".strip()
         tax_text = (t.external_id or "").endswith(":tax") or is_capital_tax(t.counterparty, t.purpose)
         if t.kind == "interest" and t.amount > 0:
-            items.append(Item(t.booking_date, "interest", t.amount))
+            items.append(Item(t.booking_date, "interest", t.amount, text=text))
         elif t.amount < 0 and (t.kind in ("tax", "interest") or tax_text):
-            items.append(Item(t.booking_date, "withheld", -t.amount))
+            items.append(Item(t.booking_date, "withheld", -t.amount, text=text))
         elif t.amount > 0 and (t.kind == "tax" or tax_text):
-            items.append(Item(t.booking_date, "withheld", -t.amount))  # refund
+            items.append(Item(t.booking_date, "withheld", -t.amount, text=text))  # refund
     return items
 
 
@@ -404,7 +407,7 @@ def _holdings_items(ctx: Context, account: Account, settings: dict[str, Any], to
                 }
             )
             if taxable:
-                items.append(Item(date(year + 1, 1, 2), "vap", taxable, forecast=current))
+                items.append(Item(date(year + 1, 1, 2), "vap", taxable, forecast=current, instrument_id=iid))
 
     year = trades[0].date.year
     for t in trades:
@@ -415,7 +418,7 @@ def _holdings_items(ctx: Context, account: Account, settings: dict[str, Any], to
         tf = exemption(inst)
         if t.type in ("sell", "dividend", "interest"):
             if t.taxes:
-                items.append(Item(t.date, "withheld", t.taxes))
+                items.append(Item(t.date, "withheld", t.taxes, instrument_id=t.instrument_id))
         if t.type in ("buy", "deliver_in") and t.instrument_id:
             cost = t.amount + (t.fees if t.type == "buy" else ZERO)
             lots[t.instrument_id].append(TaxLot(t.date, t.quantity, cost))
@@ -439,27 +442,27 @@ def _holdings_items(ctx: Context, account: Account, settings: dict[str, Any], to
                     held.pop(0)
             if t.type == "sell" and gain:
                 if inst is not None and inst.kind == "stock":
-                    items.append(Item(t.date, "stock_gains" if gain > 0 else "stock_losses", money(abs(gain))))
+                    items.append(Item(t.date, "stock_gains" if gain > 0 else "stock_losses", money(abs(gain)), instrument_id=t.instrument_id))
                 else:
                     taxable = money(gain * (1 - tf))
-                    items.append(Item(t.date, "other_gains" if taxable > 0 else "other_losses", abs(taxable)))
+                    items.append(Item(t.date, "other_gains" if taxable > 0 else "other_losses", abs(taxable), instrument_id=t.instrument_id))
         elif t.type == "split" and t.instrument_id and t.quantity > 0:
             for lot in lots[t.instrument_id]:
                 lot.quantity *= t.quantity
         elif t.type == "dividend":
             taxable = money(t.amount * (1 - tf))
-            items.append(Item(t.date, "dividends", taxable))
+            items.append(Item(t.date, "dividends", taxable, instrument_id=t.instrument_id))
             if t.instrument_id:
                 q = qty(t.instrument_id)
                 if q > 0:
                     dist[(t.instrument_id, t.date.year)] += t.amount / q
                 out.dividends.append((t.date, t.instrument_id, taxable, q))
         elif t.type == "interest":
-            items.append(Item(t.date, "interest", t.amount))
+            items.append(Item(t.date, "interest", t.amount, instrument_id=t.instrument_id))
         elif t.type in ("tax", "advance_tax"):
-            items.append(Item(t.date, "withheld", t.amount + t.taxes))
+            items.append(Item(t.date, "withheld", t.amount + t.taxes, instrument_id=t.instrument_id))
         elif t.type == "tax_refund":
-            items.append(Item(t.date, "withheld", -t.amount))
+            items.append(Item(t.date, "withheld", -t.amount, instrument_id=t.instrument_id))
     while year <= today.year:
         year_end(year)
         year += 1
@@ -550,7 +553,7 @@ def collect(db: Session, today: date | None = None) -> Data:
         elif a.kind in PRIVATE_SALE_KINDS:
             trades = db.scalars(select(Trade).where(Trade.account_id == a.id)).all()
             positions = build_positions([TradeIn(t.date, t.type, t.instrument_id, t.quantity, t.amount, t.fees, t.taxes, t.id) for t in trades])
-            items = [Item(s.date, "private_gain", s.short_gain) for p in positions.values() for s in p.sales if s.short_gain]
+            items = [Item(s.date, "private_gain", s.short_gain, instrument_id=p.instrument_id) for p in positions.values() for s in p.sales if s.short_gain]
             per_account[a.id] = AccountTax(a, items)
     return Data(
         settings,

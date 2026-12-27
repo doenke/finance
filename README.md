@@ -526,6 +526,13 @@ Renteninformation eintragen, Stände nachtragen, Käufe buchen, die
 Wertpapier-Buchungen eines Depots prüfen, die Altersvorsorge hochrechnen oder
 die Freistellungsaufträge prüfen und eintragen. Löschen kann der Assistent nichts.
 
+Praktisch für die **Steuererklärung**: Frag Claude zum Beispiel „Such mir alles
+Steuerrelevante aus 2026 heraus“. Es bekommt Spenden, Versicherungen,
+Handwerker, Kinderbetreuung und mehr nach Themen sortiert, deine
+Kapitalerträge einzeln und kann alle Konten nach Buchungen durchsuchen.
+Finanzen findet die Buchungen über Stichwörter – prüf die Treffer also selbst –
+und sagt dazu, in welchen Monaten bei einem Konto Buchungen fehlen.
+
 1. In Claude unter **Einstellungen → Connectors → Eigenen Connector
    hinzufügen** die Adresse `https://finanzen.kanonenwiese.de/mcp`
    eintragen (steht auch unter **Einstellungen → KI-Assistenten** zum
