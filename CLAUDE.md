@@ -26,6 +26,7 @@ Entscheidungen dort mitpflegen.
   aus `app_state.tax_settings`, Kapitalerträge je Bank wie die Bank mit Verlusttöpfen,
   Vorabpauschale mit Basiszins-Tabelle `BASE_RATES` – jedes Jahr nach dem BMF-Schreiben
   im Januar ergänzen –, Prognose, Vorschlag, Gewinnmitnahme; API in `api/tax.py`, Seite `/steuern`),
+  `taxsearch.py` (für MCP: Buchungssuche über alle Konten, steuerrelevante Buchungen nach Thema/Stichwort, Kapitalerträge einzeln),
   `pension.py` (Verlauf der Renteninformationen je Vertrag, Import der Digitalen Rentenübersicht als CSV; API in `api/pensions.py`),
   `recurring.py` (wiederkehrende Zahlungen: Schlüssel, Intervall, Kategorieregeln;
   Übersicht in `api/recurring.py`, Regeln werden bei jedem Aufruf zugeordnet).
